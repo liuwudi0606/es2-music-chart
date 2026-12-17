@@ -1553,19 +1553,21 @@ function mainLoop(t1) {
 					l = 2;
 				}
 				let params = pathPts.map(function([t, p]) {
-					let m = multiplier(trackTime[note.group] - t),
-						// m<1/3 时 d 会小于 95 甚至穿心到对面，长条会从中心圆「上方」冒出来
-						d = Math.min(800, Math.max(95, 95 + 705 * (m - 1/3) * 1.5)),
-						mVis = Math.max(1 / 3, m),
-						r = 56 * noteSize * mVis * (perf ? 0.85 : 1),
+					let mRaw = multiplier(trackTime[note.group] - t);
+					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
+					let m = Math.max(1 / 3, Math.min(1, mRaw));
+					let d = 95 + 705 * (m - 1 / 3) * 1.5,
+						r = 56 * noteSize * m * (perf ? 0.85 : 1),
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);
-					return {t, p, m, d, r, a, x, y};
+					return {t, p, m, mRaw, d, r, a, x, y};
 				});
-				// 去掉仍挤在出生圆内的零长度段
-				while (params.length > 2 && params[0].d <= 95.5 && params[1].d <= 95.5)
+				// 去掉贴在判定线外/出生圆内的零长度段
+				while (params.length > 2 && params[0].m >= 1 && params[1].m >= 1)
 					params.shift();
+				while (params.length > 2 && params[params.length - 1].d <= 95.5 && params[params.length - 2].d <= 95.5)
+					params.pop();
 				l = params.length;
 				if (l < 2) {
 					note.holdSegmentElement.setAttribute("d", "");
