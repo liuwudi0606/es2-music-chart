@@ -41,8 +41,8 @@
 		const tip = document.createElement("div");
 		tip.className = "song-list-tip";
 		tip.innerHTML =
-			"<strong>加歌</strong>" +
-			"<p>音频放 <code>songs/</code>，谱面放 <code>charts/user/</code> 或官方 JSON，再改 <code>songs/library.json</code>。</p>";
+			"<strong>网页版怎么玩</strong>" +
+			"<p>选歌 → 可选「播放设置」→ 确定 →「关闭并播放」。无带音频的歌可直接玩；只有谱面的歌请在设置里选本地音频/YouTube。编辑器、判定、连击均可在浏览器使用，无需安装。</p>";
 		list.appendChild(tip);
 	}
 
