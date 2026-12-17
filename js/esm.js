@@ -996,6 +996,8 @@ $("#close_menu").on("click", function() {
 			btn.textContent = btn.dataset.playLabel;
 			delete btn.dataset.playLabel;
 		}
+		const menuBack = document.getElementById("btn_menu_back");
+		if (menuBack) menuBack.textContent = "← 返回选歌";
 		return;
 	}
 	try {

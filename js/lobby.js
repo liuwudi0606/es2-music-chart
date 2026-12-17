@@ -440,13 +440,17 @@
 		$("#btn_open_settings").onclick = () => {
 			window.__lobbySettingsOnly = true;
 			window.__lobbyAutoStart = false;
-			document.body.classList.remove("lobby-open");
+			// 保持大厅可见，设置以弹窗叠在主页上
+			document.body.classList.add("lobby-open");
 			document.body.classList.add("lobby-settings-open");
+			show($("#lobby"));
 			const closeBtn = document.getElementById("close_menu");
 			if (closeBtn) {
 				if (!closeBtn.dataset.playLabel) closeBtn.dataset.playLabel = closeBtn.textContent || "关闭并播放";
 				closeBtn.textContent = "保存并返回";
 			}
+			const menuBack = document.getElementById("btn_menu_back");
+			if (menuBack) menuBack.textContent = "← 关闭";
 			window.jQuery("#menu").show();
 		};
 		$("#btn_back_lobby").onclick = returnToLobby;
