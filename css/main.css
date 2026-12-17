@@ -253,22 +253,31 @@ body.has-video-bg #live_bg .live-bg-ring {
 .mark.lane-pad {
 	width: calc(12.5 * var(--ruler));
 	height: calc(12.5 * var(--ruler));
-	opacity: 0.92;
+	/* 默认略暗空心感；常亮白实心多半是 pad-flash / 光效残留 */
+	opacity: 0.72;
 	object-fit: contain;
-	filter: drop-shadow(0 0 calc(0.55 * var(--ruler)) rgba(220, 240, 255, 0.65));
+	filter: brightness(0.92) drop-shadow(0 0 calc(0.35 * var(--ruler)) rgba(200, 220, 255, 0.35));
 	pointer-events: none;
+	transition: none;
 }
 
 .mark.lane-pad.ensemble-glow {
-	opacity: 1;
+	opacity: 0.95;
 	filter: hue-rotate(28deg) saturate(1.35) drop-shadow(0 0 calc(1.1 * var(--ruler)) rgba(255, 220, 120, 0.85));
 }
 
 .mark.lane-pad.pad-flash {
 	opacity: 1;
-	filter: brightness(1.85) saturate(1.25) drop-shadow(0 0 calc(1.4 * var(--ruler)) rgba(180, 240, 255, 0.95));
-	transform: translate(-50%, -50%) scale(1.18);
-	transition: transform 0.08s ease-out, filter 0.08s ease-out, opacity 0.08s ease-out;
+	filter: brightness(1.55) saturate(1.15) drop-shadow(0 0 calc(1.1 * var(--ruler)) rgba(180, 240, 255, 0.9));
+	transform: translate(-50%, -50%) scale(1.12);
+	/* 不用长 transition，否则清 class 后会「粘」在亮态 */
+	transition: none;
+}
+
+.mark.effect.official-hit.hit-skill {
+	width: calc(34 * var(--note-size) * var(--ruler));
+	height: calc(34 * var(--note-size) * var(--ruler));
+	filter: drop-shadow(0 0 calc(1.6 * var(--ruler)) rgba(120, 200, 255, 0.95));
 }
 
 .mark.effect {

@@ -647,14 +647,28 @@ function flashLanePad(position, count) {
 	clearTimeout(pad._flashTimer);
 	pad._flashTimer = setTimeout(function () {
 		pad.classList.remove("pad-flash");
-	}, 160);
+		// 去掉 transition，避免 filter 卡在高亮态
+		pad.style.filter = "";
+		pad.style.transform = "";
+	}, 140);
 }
 
-const MAX_HIT_FX = 10;
+const MAX_HIT_FX = 8;
+
+function sweepHitFxLayer() {
+	const host = document.getElementById("hit_fx_layer");
+	if (!host) return;
+	const now = performance.now();
+	Array.from(host.children).forEach(function (el) {
+		const born = +el.dataset.born || 0;
+		if (!born || now - born > 600) el.remove();
+	});
+}
 
 function popTapEffect(position, count, effect) {
 	flashLanePad(position, count);
 	let a = effectTemplate.cloneNode(true);
+	a.dataset.born = String(performance.now());
 	// 优先贴到实际键位圆心，避免与 note.pos 角度公式漂移
 	const pads = document.querySelectorAll("#judgment_line .lane-pad");
 	const pad = count > 1 && pads.length ? pads[lanePadIndex(position, count)] : null;
@@ -672,23 +686,30 @@ function popTapEffect(position, count, effect) {
 	const burst = a.querySelector(".hit-burst");
 	if (burst) {
 		if (kind === "hit-hold") burst.src = "assets/official_fx/music_fx_hit_b.png";
-		else if (kind === "hit-skill") burst.src = "assets/official_fx/music_fx_hit.png";
+		else if (kind === "hit-skill") {
+			// SPP / 技能：用官解 ES 圈光，避免被当成普通 tap 或直接藏掉
+			burst.src = "assets/official_fx/music_es_notes_effect_circle.png";
+		}
 		else burst.src = "assets/official_fx/music_fx_hit_a.png";
 	}
+	const ring = a.querySelector(".hit-ring");
+	if (ring && kind === "hit-skill") ring.src = "assets/official_fx/music_es_notes_effect_light.png";
 	const star = a.querySelector(".hit-star");
 	if (star && kind === "hit-flick") star.src = "assets/official_fx/music_fx_five_star.png";
+	if (star && kind === "hit-skill") star.src = "assets/official_fx/music_effect_star.png";
 	const lite = document.body.classList.contains("live-perf");
 	if (lite) a.classList.add("hit-lite");
-	const layer = document.getElementById("hit_fx_layer") || judgmentLine[0] || judgmentLine;
-	const host = layer && layer.appendChild ? layer : (judgmentLine[0] || judgmentLine);
+	const layer = document.getElementById("hit_fx_layer");
+	const host = (layer && layer.appendChild) ? layer : (judgmentLine[0] || judgmentLine);
 	// 低电量/后台时 CSS 动画会停，白环叠住越按越大：限额 + 超时强制移除
+	sweepHitFxLayer();
 	while (host && host.childElementCount >= MAX_HIT_FX) {
 		const oldest = host.firstElementChild;
 		if (!oldest) break;
 		oldest.remove();
 	}
 	if (host && host.appendChild) host.appendChild(a);
-	else judgmentLine.append(a);
+	else if (judgmentLine && judgmentLine.append) judgmentLine.append(a);
 	let dead = false;
 	const kill = function () {
 		if (dead) return;
@@ -696,10 +717,12 @@ function popTapEffect(position, count, effect) {
 		a.classList.add("hit-done");
 		a.style.opacity = "0";
 		a.style.visibility = "hidden";
-		a.remove();
+		a.style.pointerEvents = "none";
+		try { a.remove(); } catch (e) {}
 	};
 	a.addEventListener("animationend", kill, { once: true });
-	setTimeout(kill, lite ? 320 : 520);
+	a.addEventListener("animationcancel", kill, { once: true });
+	setTimeout(kill, lite ? 300 : 480);
 }
 
 const COMBO_DIGIT_BASE = "assets/official_notes/musicgame_combo_text_";
@@ -899,10 +922,14 @@ function setJudgmentFlash(c, w, fs) {
 	if (!_judgeFsEl) _judgeFsEl = document.getElementById("judgment_fs");
 	if (_judgeEl) {
 		// 只改判定等级，保留 top/center/bottom 位置 class（勿整段重写 className）
-		_judgeEl.classList.remove("amazing", "perfect", "great", "good", "bad", "miss", "beat2");
+		_judgeEl.classList.remove("amazing", "perfect", "great", "good", "bad", "miss", "beat2", "beat");
 		_judgeEl.classList.add("official-judge", c);
 		_judgeEl.dataset.judge = w;
 		_judgeEl.style.display = "";
+		_judgeEl.style.opacity = "";
+		// 非 live-perf 时 #judgment 默认 opacity:0，必须打 beat2 才会闪出 PERFECT 字
+		void _judgeEl.offsetWidth;
+		_judgeEl.classList.add("beat2");
 	}
 	if (_judgeFsEl) _judgeFsEl.dataset.judge = fs || "";
 }
@@ -1262,22 +1289,25 @@ function addScore(note, judgment, fs) {
 		vol -= 0.5 * [1, 0.5, 1, 0][note.type] / (10 + volSP);
 	}
 
+	// 先播打击光效再藏 UI：SPP 成功会立刻 hide hit_fx_layer，原先顺序导致「spp特效没有显示」
+	if (judgment > 0) {
+		const fxKind = note.type == 3 ? 3 : (note.type + (note.isHoldHead ? 1 : 0));
+		popTapEffect(note.pos, numLanes, fxKind);
+		playNoteSE(note);
+	}
+
 	if (judgment > 1) {
 		combo++;
 		if (combo > maxCombo) maxCombo = combo;
 		vol += 1.2 * m * [1, 0.5, 1, 5][note.type] / (totalCount - hasEnsembleNote * 9);
-		if (note.type == 3)
-			startEnsembleSuccess();
-		else if (note.addEnsemble && totalEnsemble > 0)
+		if (note.type == 3) {
+			// 留给 SPP 圈光播完再藏判定线
+			setTimeout(function () { startEnsembleSuccess(); }, 220);
+		} else if (note.addEnsemble && totalEnsemble > 0)
 			ensemble += (13 + ensSP) * m * [1, 0.5, 1][note.type] / 10 / totalEnsemble;
 	}
 	else if (note.type == 3)
 		endEnsembleTime(false);
-
-	if (judgment > 0) {
-		popTapEffect(note.pos, numLanes, note.type + note.isHoldHead);
-		playNoteSE(note);
-	}
 
 	vol = vol > 1 ? 1 : vol < 0 ? 0 : vol;
 
