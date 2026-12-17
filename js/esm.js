@@ -1048,11 +1048,6 @@ let liveResultShown = false;
 let volSP = 0, ensSP = 0, vol = 0.2;
 let skills = [];
 let asTimeout = null;
-/** 上一帧墙钟 / 音频时间：用于检测「主线程卡死、BGM 仍走」导致的脱同步 */
-let lastLoopWall = 0;
-let lastLoopAudio = 0;
-let hitchStreak = 0;
-let liveLoopWatchId = 0;
 let ensemble = -Infinity;
 let offset = 0, songChartOffset = 0, hiSpeed = 1, numLanes = 0, noteSize = 1;
 
@@ -1066,80 +1061,6 @@ function chartNowTime() {
 	if (window.OfficialJudge && OfficialJudge.chartNow)
 		return OfficialJudge.chartNow(audio, offset, songChartOffset);
 	return audio + offset + songChartOffset;
-}
-
-function rawMediaTime() {
-	try {
-		if (VideoSource && VideoSource.player && typeof VideoSource.player.getCurrentTime === "function")
-			return +VideoSource.player.getCurrentTime() || 0;
-	} catch (e) {}
-	const el = document.getElementById("local_audio") || document.getElementById("local_video");
-	return el ? (+el.currentTime || 0) : 0;
-}
-
-function seekMediaTime(sec) {
-	const t = Math.max(0, +sec || 0);
-	try {
-		const el = document.getElementById("local_audio") || document.getElementById("local_video");
-		if (el) {
-			el.currentTime = t;
-			return;
-		}
-	} catch (e) {}
-	try {
-		if (VideoSource && VideoSource.player && typeof VideoSource.player.seekTo === "function")
-			VideoSource.player.seekTo(t);
-	} catch (e2) {}
-}
-
-function scheduleMainLoop() {
-	if (asRaf) {
-		try { cancelAnimationFrame(asRaf); } catch (e) {}
-		asRaf = 0;
-	}
-	asRaf = requestAnimationFrame(mainLoop);
-}
-
-/** 主循环若因异常/卡死断链，BGM 仍播 → 画面冻住再恢复时音符会「自由飞」；看门狗拉回循环 */
-function ensureLiveLoopWatchdog() {
-	if (liveLoopWatchId) return;
-	liveLoopWatchId = setInterval(function () {
-		try {
-			const menu = document.getElementById("menu");
-			const menuOpen = menu && window.getComputedStyle(menu).display !== "none";
-			if (menuOpen) return;
-			const el = document.getElementById("local_audio") || document.getElementById("local_video");
-			const playing = el && !el.paused && !el.ended;
-			if (!playing) return;
-			const gap = performance.now() - (lastLoopWall || 0);
-			if (lastLoopWall > 0 && gap > 450) {
-				console.warn("[live] mainLoop watchdog restart, gap(ms)=", gap | 0);
-				scheduleMainLoop();
-			}
-		} catch (e) {}
-	}, 400);
-}
-
-/** 主线程长时间卡住时音频仍前进：把 BGM 拨回上一帧，避免恢复后按键脱同步 */
-function recoverLiveHitchIfNeeded() {
-	if (!playMode || !(lastLoopWall > 0)) return false;
-	const wallGap = (performance.now() - lastLoopWall) / 1000;
-	const audioNow = rawMediaTime();
-	const audioGap = audioNow - lastLoopAudio;
-	if (!(wallGap > 0.28 && audioGap > 0.28)) {
-		hitchStreak = Math.max(0, hitchStreak - 1);
-		return false;
-	}
-	seekMediaTime(lastLoopAudio);
-	hitchStreak++;
-	console.warn("[live] hitch recover: wall", wallGap.toFixed(2), "s audio+", audioGap.toFixed(2), "s → rewind");
-	// 连续卡顿则强制流畅模式，减轻滤镜/光效拖垮主线程
-	if (hitchStreak >= 2) {
-		document.body.classList.add("live-perf");
-		const sel = document.getElementById("perf_mode");
-		if (sel && sel.value === "off") sel.value = "auto";
-	}
-	return true;
 }
 
 function laneHitRadius() {
@@ -1547,15 +1468,7 @@ function maybeNotifyChartEndedEarly(nowTime) {
 
 function mainLoop(t1) {	
 	t1 ||= performance.now();
-	recoverLiveHitchIfNeeded();
-	lastLoopWall = t1;
-	lastLoopAudio = rawMediaTime();
-	let nowTime = 0;
-	let renderTime = 0;
-	let audioT = 0;
-	let mediaEnded = false;
-	try {
-	nowTime = chartNowTime();
+	let nowTime = chartNowTime();
 	maybeNotifyChartEndedEarly(nowTime);
 
 	let trackTime = {};
@@ -1598,9 +1511,8 @@ function mainLoop(t1) {
 			&& notes[headCursor].follows
 			&& !notes[headCursor].holdSegmentElement) {
 			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-			// 官服长条半透明细带，勿用过白过粗的楔形
-			w.setAttribute("fill", "#ffffff66");
-			w.setAttribute("stroke", "none");
+			w.setAttribute("fill", "#fff9");
+			w.setAttribute("stroke-width", 2, "#fff");
 			holdSegments.prepend(notes[headCursor].holdSegmentElement = w);
 		}
 	}
@@ -1738,13 +1650,14 @@ function mainLoop(t1) {
 				}
 				let params = pathPts.map(function([t, p]) {
 					let mRaw = multiplier(trackTime[note.group] - t);
-					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r 随 m 胀成白三角
+					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
-					// 官服长条带很细（对照红圈）：半宽约音符半径量级，勿用 56 那种粗楔
-					// 判定端略粗、圆心端更细，整体约为旧版一半偏细
-					let holdHalf = 26 * noteSize * (perf ? 0.8 : 1);
+					// 判定端保持原粗细；只缩小圆心端（尾部），对照官服红圈
+					let rPad = 56 * noteSize * (perf ? 0.85 : 1);
+					let tipT = Math.max(0, Math.min(1, (m - 1 / 3) / (2 / 3)));
+					let tipScale = 0.26 + 0.74 * Math.pow(tipT, 0.9);
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
-						r = holdHalf * (0.42 + 0.58 * m),
+						r = rPad * tipScale,
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);
@@ -1849,9 +1762,9 @@ function mainLoop(t1) {
 
 	holdPathFrame++;
 
-	renderTime = performance.now() - t1;
-	audioT = nowTime - offset - songChartOffset;
-	mediaEnded = false;
+	let renderTime = performance.now() - t1;
+	const audioT = nowTime - offset - songChartOffset;
+	let mediaEnded = false;
 	try {
 		const vs = activeVideoSource();
 		const el =
@@ -1864,20 +1777,17 @@ function mainLoop(t1) {
 		}
 	} catch (e) {}
 
-	if (!document.body.classList.contains("live-perf") && fps[0])
-		fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
-	fps[fpsCursor] = t1;
-	fpsCursor = (fpsCursor + 1) % 50;
-	} catch (loopErr) {
-		console.error("[live] mainLoop error", loopErr);
-	}
-
-	// 无论中间是否抛错，都要续上 RAF，否则 BGM 继续走、画面冻死后再追会「按键自由飞」
 	if (!mediaEnded && stopTime > audioT) {
 		asRaf = requestAnimationFrame(mainLoop);
 		asTimeout = null;
+
+		if (!document.body.classList.contains("live-perf") && fps[0])
+			fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
+		fps[fpsCursor] = t1;
+		fpsCursor = (fpsCursor + 1) % 50;
 	} else {
 		stopLoop(false);
+		return;
 	}
 }
 
@@ -2256,6 +2166,7 @@ $("#close_menu").on("click", function() {
 		hideLiveResult();
 		setComboVisible(false);
 		resumeSeCtx();
+		loadSeBuffers(sePackId || (document.getElementById("se_pack") || {}).value || "se1");
 		setHitSEVolume(+$("#volume").val());
 		precacheComboArt();
 		notePassed = 0;
@@ -2268,9 +2179,6 @@ $("#close_menu").on("click", function() {
 			readChart();
 			fps.fill(0);
 			fpsCursor = 0;
-			lastLoopWall = 0;
-			lastLoopAudio = 0;
-			hitchStreak = 0;
 
 			// Still not sure the effects, only know that 1*V3 = -50% / 11 per miss & 2*V3 = -50% / 12 per miss
 			volSP = (~~$("#ssk0").val().split`V`[1] + ~~$("#ssk1").val().split`V`[1]) / 3;
@@ -2303,7 +2211,6 @@ $("#close_menu").on("click", function() {
 			renderComboDigits(0, "normal");
 			setComboVisible(false);
 			syncStopTimeWithMedia();
-			ensureLiveLoopWatchdog();
 			const vs = activeVideoSource();
 			if (vs && vs.player) {
 				vs.player.seekTo(0);
@@ -2313,12 +2220,7 @@ $("#close_menu").on("click", function() {
 				setTimeout(syncStopTimeWithMedia, 1200);
 			}
 		};
-		// 先把打击音 / 判定线贴图准备好再开打，避免开局主线程边播边 decode 卡死
-		const seId = sePackId || (document.getElementById("se_pack") || {}).value || "se1";
-		Promise.all([
-			loadSeBuffers(seId).catch(function () { return false; }),
-			preloadJudgeLineAssets(judgeLineId)
-		]).then(startLive, startLive);
+		preloadJudgeLineAssets(judgeLineId).then(startLive, startLive);
 	}
 	catch (e) {
 		{
