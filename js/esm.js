@@ -727,8 +727,9 @@ function setJudgmentFlash(c, w, fs) {
 	if (!_judgeEl) _judgeEl = document.getElementById("judgment");
 	if (!_judgeFsEl) _judgeFsEl = document.getElementById("judgment_fs");
 	if (_judgeEl) {
-		// 不反复拆装 animation class，避免每次打击强制重排
-		_judgeEl.className = "official-judge " + c;
+		// 只改判定等级，保留 top/center/bottom 位置 class（勿整段重写 className）
+		_judgeEl.classList.remove("amazing", "perfect", "great", "good", "bad", "miss", "beat2");
+		_judgeEl.classList.add("official-judge", c);
 		_judgeEl.dataset.judge = w;
 		_judgeEl.style.display = "";
 	}
