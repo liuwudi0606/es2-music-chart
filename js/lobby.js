@@ -143,7 +143,11 @@
 	function openEditorForSelected() {
 		const editor = $("#editor_panel");
 		hide($("#lobby"));
-		document.body.classList.remove("lobby-open");
+		// 进编辑器会去掉 lobby-open；若不关菜单，启动时 trigger 出来的播放设置会重新露出来
+		document.body.classList.remove("lobby-open", "lobby-settings-open");
+		try {
+			window.jQuery("#menu").hide();
+		} catch (e) {}
 		show(editor);
 		const path = selectedDiff ? selectedDiff.chart : null;
 		if (!path) {
@@ -321,21 +325,31 @@
 		}
 	}
 
+	function leaveEditorToLobby() {
+		if (window.ChartEditor && typeof window.ChartEditor.confirmLeave === "function") {
+			window.ChartEditor.confirmLeave(returnToLobby);
+			return;
+		}
+		returnToLobby();
+	}
+
 	function bindChrome() {
-		$("#btn_editor_close").onclick = returnToLobby;
-		$("#btn_editor_back").onclick = returnToLobby;
+		$("#btn_editor_close").onclick = leaveEditorToLobby;
+		$("#btn_editor_back").onclick = leaveEditorToLobby;
 		$("#btn_open_editor").onclick = () => {
 			if (!selectedSong) {
 				selectedSong = library.songs[0];
 				selectedDiff = selectedSong.diffs[0];
 			}
-			document.body.classList.remove("lobby-open");
 			openEditorForSelected();
 		};
 		$("#btn_open_guide").onclick = () => {
 			hide($("#editor_panel"));
 			hide($("#lobby"));
-			document.body.classList.remove("lobby-open");
+			document.body.classList.remove("lobby-open", "lobby-settings-open");
+			try {
+				window.jQuery("#menu").hide();
+			} catch (e) {}
 			show($("#guide_panel"));
 		};
 		$("#btn_guide_close").onclick = returnToLobby;

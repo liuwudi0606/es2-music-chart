@@ -946,3 +946,192 @@ body.show-debug #fps {
 	top: calc(50% - 165 * var(--ruler));
 	left: calc(50% - 125 * var(--ruler));
 }
+
+/* ¡ª¡ª ´ò»÷ÑÓ³ÙÐ£×¼ ¡ª¡ª */
+.offset-cal-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.offset-cal-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 12000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(4, 10, 18, 0.78);
+}
+
+.offset-cal-modal.hidden {
+	display: none !important;
+}
+
+.offset-cal-card {
+	position: relative;
+	width: min(440px, 92vw);
+	padding: 22px 20px 18px;
+	border-radius: 16px;
+	background: #122033;
+	border: 1px solid rgba(140, 210, 255, 0.28);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+	color: #eef6ff;
+	text-align: center;
+	font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.offset-cal-card h2 {
+	margin: 0 0 10px;
+	font-size: 1.25rem;
+}
+
+.offset-cal-x {
+	position: absolute;
+	top: 8px;
+	right: 10px;
+	border: 0;
+	background: transparent;
+	color: #9db0c7;
+	font-size: 22px;
+	cursor: pointer;
+	line-height: 1;
+}
+
+.offset-cal-hint {
+	margin: 0 0 16px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #c5d6ea;
+}
+
+.offset-cal-pulse {
+	width: 96px;
+	height: 96px;
+	margin: 8px auto 16px;
+	border-radius: 50%;
+	border: 3px solid rgba(63, 208, 201, 0.45);
+	background: rgba(63, 208, 201, 0.12);
+	transition: transform 0.05s linear, background 0.05s linear, box-shadow 0.05s linear;
+}
+
+.offset-cal-pulse.beat {
+	transform: scale(1.12);
+	background: rgba(63, 208, 201, 0.35);
+	box-shadow: 0 0 24px rgba(63, 208, 201, 0.45);
+}
+
+.offset-cal-pulse.hit {
+	border-color: #ffb347;
+	background: rgba(255, 179, 71, 0.35);
+}
+
+.offset-cal-stats {
+	font-size: 13px;
+	color: #9db0c7;
+	margin-bottom: 10px;
+	min-height: 1.4em;
+}
+
+.offset-cal-hits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	justify-content: center;
+	min-height: 28px;
+	margin-bottom: 14px;
+}
+
+.offset-cal-hits .cal-hit {
+	font-size: 12px;
+	padding: 2px 6px;
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.offset-cal-hits .cal-hit.ok { color: #6ef0b0; }
+.offset-cal-hits .cal-hit.early { color: #7eb6ff; }
+.offset-cal-hits .cal-hit.late { color: #ff8f9a; }
+
+.offset-cal-card .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: center;
+}
+
+.offset-cal-card .actions button {
+	border: 1px solid rgba(63, 208, 201, 0.45);
+	background: rgba(63, 208, 201, 0.22);
+	color: #eef6ff;
+	border-radius: 8px;
+	padding: 8px 14px;
+	cursor: pointer;
+}
+
+.offset-cal-card .actions button:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.offset-cal-bpm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.offset-cal-bpm-row input[type=number] {
+  width: 64px;
+  margin-left: 4px;
+  background: #0e151e;
+  border: 1px solid #2b3a4b;
+  color: #eef6ff;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.offset-cal-phase { color: #9db0c7; font-size: 12px; }
+.offset-cal-dots {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  margin: 6px 0 10px;
+}
+.offset-cal-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #333a4c;
+  display: block;
+}
+.offset-cal-dots i.on { background: #6ef0b0; }
+.offset-cal-tap {
+  height: 140px;
+  margin: 8px 0 12px;
+  border: 2px dashed rgba(140, 210, 255, 0.28);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background .1s, border-color .1s;
+}
+.offset-cal-tap.hot { border-color: #3fd0c9; }
+.offset-cal-tap.flash { background: rgba(63, 208, 201, 0.22); }
+.offset-cal-tap .big { font-size: 26px; font-weight: 700; letter-spacing: 2px; }
+.offset-cal-tap .sub { margin-top: 8px; font-size: 12px; color: #9db0c7; }
+.offset-cal-result {
+  font: 600 14px/1.5 Consolas, monospace;
+  color: #ffb347;
+  min-height: 24px;
+  margin-bottom: 10px;
+}
+.offset-cal-card .actions button.primary,
+#offset_cal_start {
+  background: rgba(63, 208, 201, 0.35);
+}

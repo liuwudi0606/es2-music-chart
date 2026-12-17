@@ -1,9 +1,9 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=11">
+		<link rel="stylesheet" href="css/main.css?v=13">
 		<link rel="stylesheet" href="css/lobby.css?v=11">
-		<link rel="stylesheet" href="css/chart_editor.css?v=1">
+		<link rel="stylesheet" href="css/chart_editor.css?v=5">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
 	</head>
@@ -52,19 +52,73 @@
 						<option value="480">480ms</option>
 					</select>
 				</label>
+				<label class="editor-snap-lab" title="中心下沉、两侧上扬"><input type="checkbox" id="editor_arc_chk" checked> 弧形</label>
+				<button type="button" id="btn_editor_preview" title="右下角扇形预览">预览</button>
+				<button type="button" id="btn_editor_rec" title="播放 BGM 后按键落谱">🎙 录制</button>
 				<span id="editor_meta" class="editor-meta"></span>
+				<button type="button" id="btn_editor_undo" title="Ctrl+Z">撤销</button>
+				<button type="button" id="btn_editor_redo" title="Ctrl+Y">重做</button>
 				<button type="button" id="btn_editor_check">检查</button>
 				<button type="button" id="btn_editor_download" class="ghost">导出 JSON</button>
 				<span class="spacer"></span>
 				<button type="button" id="btn_editor_play">保存并试玩</button>
 				<button type="button" id="btn_editor_close" class="ghost">关闭</button>
 			</div>
+			<div class="editor-bgm-bar">
+				<input type="file" id="editor_bgm_file" accept="audio/*,.mp3,.wav,.ogg,.m4a" hidden>
+				<button type="button" id="btn_editor_bgm">加载 BGM</button>
+				<button type="button" id="btn_editor_bgm_play" title="空格">▶</button>
+				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
+				<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
+				<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
+				<button type="button" id="btn_editor_onset">分析鼓点</button>
+				<label class="editor-onset-lab">灵敏度 <input type="range" id="editor_onset_sens" min="1" max="10" value="6"></label>
+				<label><input type="checkbox" id="editor_hint_chk" checked> 显示鼓点</label>
+				<label>录制补偿ms <input type="number" id="editor_rec_comp" value="0" step="1" style="width:64px"></label>
+				<select id="editor_rec_keymap" title="录制键位">
+					<option value="7">7键 SDF JKL;</option>
+					<option value="9" selected>9键 ASDFGHJKL</option>
+					<option value="4">4键 DFJK</option>
+				</select>
+				<audio id="editor_bgm_audio" preload="auto"></audio>
+			</div>
 			<div id="editor_tools" class="editor-tools"></div>
 			<div class="editor-body">
-				<div id="editor_grid_wrap"><div id="editor_grid"></div></div>
-				<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
+				<div id="editor_grid_wrap">
+					<div id="editor_grid"></div>
+					<div id="editor_preview_box" class="editor-preview-box">
+						<div class="pv-head" id="editor_pv_head">
+							<span>扇形预览</span>
+							<span class="grip">···</span>
+							<button type="button" id="editor_pv_hide">隐藏</button>
+						</div>
+						<canvas id="editor_ring_cv" width="220" height="220"></canvas>
+						<div class="pv-row">
+							<label>时窗
+								<input type="range" id="editor_pv_win" min="3" max="40" value="18">
+								<span id="editor_pv_win_txt">1.8s</span>
+							</label>
+						</div>
+						<div id="editor_pv_resize" title="拖拽缩放"></div>
+					</div>
+				</div>
+				<div class="editor-side">
+					<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
+					<div id="editor_qc" class="editor-qc"></div>
+				</div>
 			</div>
-			<div id="editor_status">在曲库选歌后点「编辑谱面」，或空白网格摆键。</div>
+			<div id="editor_status">快捷键：1–8 工具 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍 · 录制中按 ASDF… 落键</div>
+			<div id="editor_rec_toast" class="editor-rec-toast" hidden></div>
+			<div id="editor_leave_modal" class="editor-leave-modal hidden" role="dialog" aria-modal="true">
+				<div class="editor-leave-card">
+					<p>谱面有未保存的改动，是否先导出保存？</p>
+					<div class="editor-leave-actions">
+						<button type="button" id="editor_leave_save">保存并返回</button>
+						<button type="button" id="editor_leave_discard" class="ghost">不保存</button>
+						<button type="button" id="editor_leave_cancel" class="ghost">取消</button>
+					</div>
+				</div>
+			</div>
 		</div>
 		<div id="guide_panel" class="hidden">
 			<div class="guide-toolbar">
@@ -100,14 +154,22 @@
 				</table>
 
 				<h2>延迟校准</h2>
-				<p>播放设置里「谱面延迟」范围 ±3 秒；曲目还可在 <code>library.json</code> 写 <code>chartOffset</code>（秒）作默认叠加。正偏移 = 谱面相对音频更早。</p>
+				<p>播放设置 →「打击延迟校准」：可调 BPM、预备拍后跟敲，测设备听感延迟并写入滑条（±3s）。曲目还可叠加 <code>chartOffset</code>。</p>
+
+				<h2>编辑器能力</h2>
+				<ul>
+					<li>BGM 加载 / 空格播停 / <kbd>T</kbd> 钉首拍偏移</li>
+					<li>分析鼓点（紫点辅助 + 吸附）</li>
+					<li>撤销重做 Ctrl+Z/Y · 工具键 1–8 · Del 删除</li>
+					<li>右侧 QC 检查叠键 / 技能数 / ParentId</li>
+				</ul>
 
 				<h2>工作流</h2>
 				<ol>
 					<li>大厅选歌试玩（官方 JSON 直载）</li>
-					<li>「官方谱编辑器」网格摆键</li>
+					<li>编辑器：加载 BGM → 对齐首拍 → 鼓点/摆键</li>
 					<li>「检查」→「保存并试玩」或「导出 JSON」</li>
-					<li>把 JSON 放到 <code>charts/official_format/</code> 并在曲库登记</li>
+					<li>JSON 放到 <code>charts/official_format/</code> 并在曲库登记</li>
 				</ol>
 			</div>
 		</div>
@@ -394,9 +456,12 @@
 						<div class="row">
 							-3.000s <input type="range" min="-3" max="3" step="0.01" value="0" class="settings" id="offset" data-storable> 3.000s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
 						</div>
+						<div class="row offset-cal-row">
+							<button type="button" id="offset_calibrate">打击延迟校准</button>
+							<button type="button" id="offset_reset" class="ghost">重置为 0</button>
+						</div>
 						<div class="row">
-							<button type="button" id="offset_reset">重置延迟为 0</button>
-							<span style="margin-left:8px;opacity:.75;font-size:12px">曲目还会叠加默认偏移；仍对不齐就在这里微调（正值=谱面更早）</span>
+							<span style="opacity:.75;font-size:12px;line-height:1.45">不同设备扬声器/耳机延迟差很多，请用校准听拍点击测出来；测完仍可微调滑条（正值=谱面更早）。曲目另有 chartOffset 叠加。</span>
 						</div>
 					</div>
 					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
@@ -581,13 +646,35 @@
 			</div>
 			<button id="close_menu" data-translate="CLOSE_N_PLAY">关闭并播放</button>
 		</div>
+		<div id="offset_cal_modal" class="offset-cal-modal hidden" aria-modal="true" role="dialog">
+			<div class="offset-cal-card">
+				<button type="button" class="offset-cal-x" id="offset_cal_close" title="关闭">×</button>
+				<h2>打击延迟校准</h2>
+				<p id="offset_cal_hint" class="offset-cal-hint">跟着节拍声按空格（或点下方区域），测出设备听感延迟后一键写入谱面延迟。</p>
+				<div class="offset-cal-bpm-row">
+					<label>节拍 BPM <input type="number" id="offset_cal_bpm" value="120" min="40" max="240"></label>
+					<button type="button" id="offset_cal_start" class="primary">▶ 开始</button>
+					<span id="offset_cal_phase" class="offset-cal-phase"></span>
+				</div>
+				<div id="offset_cal_dots" class="offset-cal-dots"></div>
+				<div id="offset_cal_tap" class="offset-cal-tap">
+					<div class="big">跟 着 节 拍 敲</div>
+					<div class="sub">空格 / 点击此区域 · J / F 亦可</div>
+				</div>
+				<div id="offset_cal_result" class="offset-cal-result"></div>
+				<div class="actions">
+					<button type="button" id="offset_cal_apply" disabled>应用建议值</button>
+				</div>
+			</div>
+		</div>
 	</body>
 	<script src="js/jquery.min.js"></script>
 	<script src="js/global.js?v=9"></script>
 	<script src="js/VideoSource.js?v=5"></script>
 	<script src="js/official_chart.js?v=4"></script>
-	<script src="js/chart_editor.js?v=1"></script>
+	<script src="js/chart_editor.js?v=4"></script>
+	<script src="js/offset_calibrate.js?v=2"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
 	<script src="js/esm.js?v=12" defer></script>
-	<script src="js/lobby.js?v=12" defer></script>
+	<script src="js/lobby.js?v=14" defer></script>
 </html>
