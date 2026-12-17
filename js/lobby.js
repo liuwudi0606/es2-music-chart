@@ -289,6 +289,16 @@
 			$("#local_audio").show();
 			$("#setting_src_type").val("local_audio");
 			src.loadSource(song.audio, { silent: true });
+			const audioEl = document.getElementById("local_audio");
+			if (audioEl) {
+				const bump = () => {
+					try {
+						if (typeof syncStopTimeWithMedia === "function") syncStopTimeWithMedia();
+					} catch (e) {}
+				};
+				audioEl.addEventListener("loadedmetadata", bump, { once: true });
+				audioEl.addEventListener("durationchange", bump, { once: true });
+			}
 			return;
 		}
 		if (song.sourceType === "local_video" && song.video) {

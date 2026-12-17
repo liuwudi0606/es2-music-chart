@@ -777,15 +777,45 @@ function mainLoop(t1) {
 
 }
 
+function activeVideoSource() {
+	try {
+		if (typeof VideoSource !== "undefined" && VideoSource) return VideoSource;
+	} catch (e) {}
+	return window.VideoSource || null;
+}
+
+/** 谱面 stop 常短于完整 BGM（如 Easy 仅到 ~55s、歌 118s）；把循环对齐到媒体时长，避免「没谱了循环停了但歌还在硬播」或反过来提前掐歌 */
+function syncStopTimeWithMedia() {
+	const vs = activeVideoSource();
+	let dur = 0;
+	try {
+		if (vs && vs.player && typeof vs.player.getDuration === "function")
+			dur = +vs.player.getDuration() || 0;
+	} catch (e) {}
+	["local_audio", "local_video"].forEach((id) => {
+		const el = document.getElementById(id);
+		if (el && el.duration && isFinite(el.duration)) dur = Math.max(dur, el.duration);
+	});
+	if (dur && isFinite(dur) && dur + 0.25 > stopTime) {
+		console.log("[live] extend stopTime", stopTime, "→", dur + 0.25, "(media duration)");
+		stopTime = dur + 0.25;
+	}
+}
+window.syncStopTimeWithMedia = syncStopTimeWithMedia;
+
 function stopLoop(manual) {
 	clearTimeout(asTimeout);
-	if (VideoSource)
-		VideoSource.player.stopVideo();
-	holdSE.each(function() {this.pause();});
+	asTimeout = null;
+	const vs = activeVideoSource();
+	try {
+		if (vs && vs.player && typeof vs.player.stopVideo === "function") vs.player.stopVideo();
+	} catch (e) {}
+	holdSE.each(function () {
+		this.pause();
+	});
 	fpsShow.hide();
 
 	if (!manual) {
-
 	}
 }
 
@@ -804,6 +834,7 @@ function applyPlayerState(state) {
 	loadJudgmentLine((numLanes = state.numLanes));
 	if (state.diffIndex != null) chartDiffSelect.val(state.diffIndex);
 	if (state.level != null) $("#chart_lvl").val(state.level).trigger("input");
+	syncStopTimeWithMedia();
 }
 
 function readChart() {
@@ -1080,10 +1111,15 @@ $("#close_menu").on("click", function() {
 		document.body.classList.remove("lobby-open", "lobby-settings-open");
 		renderComboDigits(0, "normal");
 		$("#combo").hide();
-		if (VideoSource) {
-			VideoSource.player.seekTo(0);
-			VideoSource.player.setVolume(+$("#volume").val());
-			VideoSource.player.playVideo();
+		syncStopTimeWithMedia();
+		const vs = activeVideoSource();
+		if (vs && vs.player) {
+			vs.player.seekTo(0);
+			vs.player.setVolume(+$("#volume").val());
+			vs.player.playVideo();
+			// 时长有时要等 loadedmetadata 才有
+			setTimeout(syncStopTimeWithMedia, 300);
+			setTimeout(syncStopTimeWithMedia, 1200);
 		}
 	}
 	catch (e) {

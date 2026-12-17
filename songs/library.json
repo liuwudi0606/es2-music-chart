@@ -10,8 +10,8 @@
       "sourceType": "local_audio",
       "chartOffset": 0,
       "credits": {
-        "lyric": "官方谱面 SongId=17",
-        "compose": "官方曲音源（CRI AWB → mp3）"
+        "lyric": "官方谱面 SongId=17 · Easy 118 键约至 55s",
+        "compose": "官方曲音源约 118s（CRI AWB → mp3）；谱面结束后仍播完 BGM"
       },
       "diffs": [
         {

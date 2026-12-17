@@ -6,11 +6,18 @@ function _local(tag) {
 		getCurrentTime() {
 			return playerDOM.currentTime || 0;
 		},
+		getDuration() {
+			const d = playerDOM.duration;
+			return d && isFinite(d) ? d : 0;
+		},
 		setVolume(v) {
 			playerDOM.volume = Math.max(0, Math.min(1, v / 100));
 		},
 		stopVideo() {
-			playerDOM.pause();
+			wasPlaying = false;
+			try {
+				playerDOM.pause();
+			} catch (e) {}
 		},
 		seekTo(time) {
 			try {
