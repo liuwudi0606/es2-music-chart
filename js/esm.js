@@ -153,11 +153,36 @@ function currentJudgeLine() {
 	return JUDGE_LINE_STYLES[judgeLineId] || JUDGE_LINE_STYLES.a;
 }
 
+/** 判定弧图相对键位圆（圆心 50%-40r、半径 80r）的拟合摆放，单位：ruler */
+const JUDGE_ARC_LAYOUT = {
+	"judgment_arc_default.png": { ox: -71.561, oy: -3.411, w: 143.101, h: 44.317 },
+	"musicgame_main_judgment_arc.png": { ox: -71.561, oy: -3.411, w: 143.101, h: 44.317 },
+	"judgment_arc_default_estime.png": { ox: -75.106, oy: -6.872, w: 150.207, h: 51.631 },
+	"musicgame_main_judgment_arc_estime.png": { ox: -75.106, oy: -6.872, w: 150.207, h: 51.631 },
+	"judgment_arc_b.png": { ox: -72.009, oy: -4.002, w: 144.021, h: 45.306 },
+	"judgment_arc_b_estime.png": { ox: -75.024, oy: -6.686, w: 150.184, h: 51.491 },
+	"judgment_arc_b_bright.png": { ox: -71.66, oy: -3.336, w: 143.164, h: 44.336 },
+	"judgment_arc_b_bright_estime.png": { ox: -72.134, oy: -3.769, w: 144.196, h: 45.196 }
+};
+
+function applyJudgmentArcLayout(src) {
+	const line = document.getElementById("line");
+	if (!line) return;
+	const name = String(src || "").split("/").pop();
+	const L = JUDGE_ARC_LAYOUT[name] || JUDGE_ARC_LAYOUT["judgment_arc_default.png"];
+	line.style.setProperty("--arc-ox", L.ox);
+	line.style.setProperty("--arc-oy", L.oy);
+	line.style.setProperty("--arc-w", L.w);
+	line.style.setProperty("--arc-h", L.h);
+}
+
 function setJudgmentArc(ensembleMode) {
 	const img = document.getElementById("judgment_arc_img");
 	const line = document.getElementById("line");
 	const jl = currentJudgeLine();
-	if (img) img.src = ensembleMode ? jl.arcEstime : jl.arc;
+	const src = ensembleMode ? jl.arcEstime : jl.arc;
+	if (img) img.src = src;
+	applyJudgmentArcLayout(src);
 	if (line) line.classList.toggle("ensemble", !!ensembleMode);
 }
 
@@ -528,16 +553,26 @@ function syncLivePerfClass() {
 }
 
 function popTapEffect(position, count, effect) {
-	if (isPerfMode()) return;
 	let a = effectTemplate.cloneNode(true);
 	let angle = (270 + 120 * position / (count - 1)) * Math.PI / 180;
 	a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
 	a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
-	a.classList.add(HIT_EFFECT_CLASS[effect] || "hit-tap");
+	const kind = HIT_EFFECT_CLASS[effect] || "hit-tap";
+	a.classList.add(kind);
+	const burst = a.querySelector(".hit-burst");
+	if (burst) {
+		if (kind === "hit-hold") burst.src = "assets/official_fx/music_fx_hit_b.png";
+		else if (kind === "hit-skill") burst.src = "assets/official_fx/music_fx_hit.png";
+		else burst.src = "assets/official_fx/music_fx_hit_a.png";
+	}
+	const star = a.querySelector(".hit-star");
+	if (star && kind === "hit-flick") star.src = "assets/official_fx/music_fx_five_star.png";
+	if (document.body.classList.contains("live-perf"))
+		a.classList.add("hit-lite");
 	judgmentLine.append(a);
-	setTimeout(function() {
+	setTimeout(function () {
 		a.remove();
-	}, 500);
+	}, document.body.classList.contains("live-perf") ? 320 : 480);
 }
 
 const COMBO_DIGIT_BASE = "assets/official_notes/musicgame_combo_text_";

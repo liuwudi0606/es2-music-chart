@@ -255,8 +255,11 @@ body.has-video-bg #live_bg .live-bg-ring {
 .mark.effect.official-hit {
 	display: block;
 	opacity: 1;
-	animation: official-hit 0.48s ease-out 1 forwards;
+	width: calc(18 * var(--note-size) * var(--ruler));
+	height: calc(18 * var(--note-size) * var(--ruler));
+	animation: official-hit 0.42s ease-out 1 forwards;
 	pointer-events: none;
+	z-index: 8;
 }
 
 .mark.effect.official-hit img {
@@ -266,28 +269,54 @@ body.has-video-bg #live_bg .live-bg-ring {
 	transform: translate(-50%, -50%);
 	object-fit: contain;
 	pointer-events: none;
-}
-
-.mark.effect.official-hit .hit-circle {
-	width: 72%;
-	height: 72%;
-}
-
-.mark.effect.official-hit .hit-light {
-	width: 100%;
-	height: 100%;
 	mix-blend-mode: screen;
 }
 
-.mark.effect.official-hit.hit-tap .hit-circle { filter: hue-rotate(190deg) saturate(1.2) brightness(1.15); }
-.mark.effect.official-hit.hit-hold .hit-circle { filter: hue-rotate(85deg) saturate(1.25) brightness(1.1); }
-.mark.effect.official-hit.hit-flick .hit-circle { filter: hue-rotate(320deg) saturate(1.35) brightness(1.15); }
-.mark.effect.official-hit.hit-skill .hit-circle { filter: hue-rotate(35deg) saturate(1.4) brightness(1.2); }
+.mark.effect.official-hit .hit-burst {
+	width: 100%;
+	height: 100%;
+	animation: hit-burst 0.42s ease-out 1 forwards;
+}
+
+.mark.effect.official-hit .hit-ring {
+	width: 120%;
+	height: 120%;
+	opacity: 0.85;
+	animation: hit-ring 0.42s ease-out 1 forwards;
+}
+
+.mark.effect.official-hit .hit-star {
+	width: 55%;
+	height: 55%;
+	animation: hit-star 0.42s ease-out 1 forwards;
+}
+
+.mark.effect.official-hit.hit-flick .hit-star {
+	width: 70%;
+	height: 70%;
+}
+.mark.effect.official-hit.hit-skill .hit-ring {
+	width: 140%;
+	height: 140%;
+}
 
 @keyframes official-hit {
+	0% { opacity: 1; transform: translate(-50%, -50%) scale(0.7); }
+	100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+}
+@keyframes hit-burst {
 	0% { opacity: 1; transform: translate(-50%, -50%) scale(0.55); }
-	55% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
-	100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+	40% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+	100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+}
+@keyframes hit-ring {
+	0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.4); }
+	100% { opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+}
+@keyframes hit-star {
+	0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+	60% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(25deg); }
+	100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35) rotate(40deg); }
 }
 
 .note {
@@ -323,11 +352,16 @@ body.has-video-bg #live_bg .live-bg-ring {
 #judgment.official-judge.miss { background-image: url("../assets/official_notes/musicgame_icon_judge_miss.png"); }
 
 #line.judgment-arc {
+	/* 默认值≈TYPE A；实际由 JS 按弧图拟合写入 --arc-*，使弧线穿过键位圆心 */
+	--arc-ox: -71.561;
+	--arc-oy: -3.411;
+	--arc-w: 143.101;
+	--arc-h: 44.317;
 	position: fixed;
-	top: calc(50% - 0.6 * var(--ruler));
-	left: calc(50% - 73 * var(--ruler));
-	width: calc(146 * var(--ruler));
-	height: calc(45.2 * var(--ruler));
+	top: calc(50% + var(--arc-oy) * var(--ruler));
+	left: calc(50% + var(--arc-ox) * var(--ruler));
+	width: calc(var(--arc-w) * var(--ruler));
+	height: calc(var(--arc-h) * var(--ruler));
 	pointer-events: none;
 	z-index: 1;
 	overflow: visible;
@@ -343,8 +377,7 @@ body.has-video-bg #live_bg .live-bg-ring {
 	display: block;
 	width: 100%;
 	height: 100%;
-	object-fit: contain;
-	object-position: center top;
+	object-fit: fill;
 	filter: drop-shadow(0 0 calc(0.6 * var(--ruler)) rgba(180, 220, 255, 0.35));
 	user-select: none;
 	-webkit-user-drag: none;
@@ -1322,9 +1355,14 @@ body.live-perf #line.judgment-arc.ensemble img {
 	filter: none !important;
 }
 body.live-perf .mark.effect.official-hit {
-	display: none !important;
+	/* 保留官方打击反馈，仅缩短/简化 */
+	animation-duration: 0.28s;
 }
-body.live-perf .mark.effect.official-hit .hit-light {
+body.live-perf .mark.effect.official-hit.hit-lite .hit-ring,
+body.live-perf .mark.effect.official-hit.hit-lite .hit-star {
+	display: none;
+}
+body.live-perf .mark.effect.official-hit img {
 	mix-blend-mode: normal;
 }
 body.live-perf .note.note-img {
