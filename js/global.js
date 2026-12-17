@@ -8,7 +8,7 @@ const Globals = (function() {
 		},
 		VIDEO_SETTINGS: {
 			"zh-Hant": "影片設定",
-			"zh-Hans": "视频设定",
+			"zh-Hans": "视频设置",
 			"en": "Video Settings",
 			"ja": "動画設定"
 		},
@@ -32,7 +32,7 @@ const Globals = (function() {
 		}, 
 		LOCAL_AUDIO: {
 			"zh-Hant": "本地音檔",
-			"zh-Hans": "本地音档",
+			"zh-Hans": "本地音频",
 			"en": "Local Audio",
 			"ja": "ローカル音源"
 		}, 
@@ -56,7 +56,7 @@ const Globals = (function() {
 		}, 
 		PLAYBACK_SETTINGS: {
 			"zh-Hant": "譜面播放設定",
-			"zh-Hans": "谱面播放设定",
+			"zh-Hans": "谱面播放设置",
 			"en": "Chart Player Settings",
 			"ja": "譜面再生設定"
 		}, 

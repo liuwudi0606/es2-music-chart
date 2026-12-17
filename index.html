@@ -1,12 +1,12 @@
 <html>
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=7">
-		<link rel="stylesheet" href="css/lobby.css?v=7">
+		<link rel="stylesheet" href="css/main.css?v=8">
+		<link rel="stylesheet" href="css/lobby.css?v=8">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
 	</head>
-	<body>
+	<body lang="zh-Hans">
 		<div id="lobby">
 			<div class="lobby-top">
 				<div class="lobby-brand">偶像梦幻祭2 · Music 本地谱面工具</div>
@@ -358,25 +358,25 @@ stop=32</pre>
 					<span class="spacer"></span>
 				</div>
 				<div class="scroll">
-					<div class="header" data-translate="VIDEO_SETTINGS">影片設定</div>
-					<div class="subtitle" data-translate="SOURCE">來源</div>
+					<div class="header" data-translate="VIDEO_SETTINGS">视频设置</div>
+					<div class="subtitle" data-translate="SOURCE">来源</div>
 					<div class="row-group">
 						<select id="setting_src_type" data-storable>
 							<option value="yt">YouTube</option>
-							<option value="local_video" data-translate="LOCAL_VIDEO">本地影片</option>
-							<option value="local_audio" data-translate="LOCAL_AUDIO">本地音檔</option>
+							<option value="local_video" data-translate="LOCAL_VIDEO">本地视频</option>
+							<option value="local_audio" data-translate="LOCAL_AUDIO">本地音频</option>
 						</select>
 						<form class="setting-src-types" id="setting_yt" class="row">
 							https://youtube.com/watch?v=<input type="text" id="yt_videoid" name="yt_videoid" maxlength="11" pattern="[0-9A-Za-z_-]{11}" required data-storable>
-							<button data-translate="LOAD">載入</button>
+							<button data-translate="LOAD">加载</button>
 						</form>
 						<form class="setting-src-types" id="setting_local_video" class="row">
 							<input type="file" id="local_video_path" name="local_video_path" required>
-							<button data-translate="LOAD">載入</button>
+							<button data-translate="LOAD">加载</button>
 						</form>
 						<form class="setting-src-types" id="setting_local_audio" class="row">
 							<input type="file" id="local_audio_path" name="local_audio_path" required>
-							<button data-translate="LOAD">載入</button>
+							<button data-translate="LOAD">加载</button>
 						</form>
 					</div>
 					<div class="subtitle" data-translate="BRIGHTNESS">亮度</div>
@@ -391,20 +391,20 @@ stop=32</pre>
 							0% <input type="range" min="0" max="100" step="1" value="100" class="settings" id="volume" data-storable> 100% <label class="range-value" data-value="volume" data-format="_%"></label>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="FULLSCREEN">全螢幕模式</div>
+					<div class="subtitle" data-translate="FULLSCREEN">全屏模式</div>
 					<div class="row-group">
 						<div class="row">
-							<button id="fs" data-translate="DISABLED">停用</button>
+							<button id="fs" data-translate="DISABLED">禁用</button>
 						</div>
 					</div>
-					<div class="header" data-translate="PLAYBACK_SETTINGS">譜面播放設定</div>
-					<div class="subtitle" data-translate="HI_SPEED">譜面速度</div>
+					<div class="header" data-translate="PLAYBACK_SETTINGS">谱面播放设置</div>
+					<div class="subtitle" data-translate="HI_SPEED">谱面速度</div>
 					<div class="row-group">
 						<div class="row">
 							1.0 <input type="range" min="1" max="20" step="0.1" value="7" class="settings" id="hi_speed" data-storable> 20.0 <label class="range-value" data-value="hi_speed" data-format="_" data-fixed="1"></label>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="OFFSET">譜面延遲</div>
+					<div class="subtitle" data-translate="OFFSET">谱面延迟</div>
 					<div class="row-group">
 						<div class="row">
 							-0.500s <input type="range" min="-0.5" max="0.5" step="0.01" value="0" class="settings" id="offset" data-storable> 0.500s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
@@ -416,45 +416,45 @@ stop=32</pre>
 							50% <input type="range" min="50" max="150" step="10" value="100" class="settings" id="note_size" data-storable> 150% <label class="range-value" data-value="note_size" data-format="_%"></label>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="COMBO_POSITION">連擊顯示位置</div>
+					<div class="subtitle" data-translate="COMBO_POSITION">连击显示位置</div>
 					<div class="row-group">
 						<div class="row">
 							<select id="combo_pos" data-storable>
 								<option value="bottom-center" data-translate="BOTTOM_CENTER">正下方</option>
 								<option value="top-center" data-translate="TOP_CENTER" selected>正上方</option>
 								<option value="top-right" data-translate="TOP_RIGHT">右上角</option>
-								<option value="none" data-translate="HIDDEN">隱藏</option>
+								<option value="none" data-translate="HIDDEN">隐藏</option>
 							</select>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="JUDGE_POSITION">判定顯示位置</div>
+					<div class="subtitle" data-translate="JUDGE_POSITION">判定显示位置</div>
 					<div class="row-group">
 						<div class="row">
 							<select id="judge_pos" data-storable>
 								<option value="bottom" data-translate="BOTTOM">下方</option>
 								<option value="center" data-translate="CENTER" selected>正中</option>
 								<option value="top" data-translate="TOP">上方</option>
-								<option value="none" data-translate="HIDDEN">隱藏</option>
+								<option value="none" data-translate="HIDDEN">隐藏</option>
 							</select>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="FAST_SLOW">FAST/SLOW顯示</div>
+					<div class="subtitle" data-translate="FAST_SLOW">FAST/SLOW显示</div>
 					<div class="row-group">
 						<div class="row">
 							<select id="fast_slow" data-storable>
-								<option value="1" data-translate="SHOW">顯示</option>
-								<option value="0" data-translate="HIDDEN">隱藏</option>
+								<option value="1" data-translate="SHOW">显示</option>
+								<option value="0" data-translate="HIDDEN">隐藏</option>
 							</select>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="PLAY_MODE">遊玩模式</div>
+					<div class="subtitle" data-translate="PLAY_MODE">游玩模式</div>
 					<div class="row-group">
 						<div class="row">
-							<button id="playmode" data-translate="DISABLED">停用</button>
+							<button id="playmode" data-translate="ENABLED">启用</button>
 						</div>
 					</div>
-					<div class="header" data-translate="UNIT_SETTINGS">隊伍設定</div>
-					<div class="subtitle" data-translate="TOTAL_STRENGTH">綜合值</div>
+					<div class="header" data-translate="UNIT_SETTINGS">队伍设置</div>
+					<div class="subtitle" data-translate="TOTAL_STRENGTH">综合值</div>
 					<div class="row-group">
 						<div class="row">
 							10,000 <input type="range" min="10000" max="1500000" step="10000" value="720000" class="settings" id="total_str" data-storable> 1,500,000 <label class="range-value" data-value="total_str" data-format="_" data-separator=","></label>
@@ -561,19 +561,18 @@ stop=32</pre>
 							</select>
 						</div>
 					</div>
-					<div class="header" data-translate="LANGUAGE">語言</div>
+					<div class="header" data-translate="LANGUAGE">语言</div>
 					<div class="row-group">
 						<div class="row">
 							<select id="lang" data-storable>
-								<option value="zh-Hant">繁體中文</option>
-								<option value="zh-Hans">简体中文</option>
+								<option value="zh-Hans" selected>简体中文</option>
 								<option value="en">English</option>
 								<option value="ja">日本語</option>
 							</select>
 						</div>
 					</div>
-					<div class="header" data-translate="CHART_SETTINGS">譜面設定</div>
-					<div class="subtitle" data-translate="CHART_DIFFICULTY">譜面難度</div>
+					<div class="header" data-translate="CHART_SETTINGS">谱面设置</div>
+					<div class="subtitle" data-translate="CHART_DIFFICULTY">谱面难度</div>
 					<div class="row-group">
 						<div class="row">
 							<select id="chart_diff" data-storable>
@@ -586,19 +585,19 @@ stop=32</pre>
 							Lv. 1 <input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable> Lv. 30+ <label class="range-value" data-value="chart_lvl" data-format="Lv. _+"></label>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="CHART_CONTENT">譜面內容</div>
+					<div class="subtitle" data-translate="CHART_CONTENT">谱面内容</div>
 					<textarea id="chart" rows="10" data-storable></textarea>
 					<div id="chart_show" class="code-area" tabindex="0"></div>
 				</div>
 			</div>
-			<button id="close_menu" data-translate="CLOSE_N_PLAY">關閉並播放</button>
+			<button id="close_menu" data-translate="CLOSE_N_PLAY">关闭并播放</button>
 		</div>
 	</body>
 	<script src="js/jquery.min.js"></script>
-	<script src="js/global.js"></script>
+	<script src="js/global.js?v=8"></script>
 	<script src="js/VideoSource.js?v=3"></script>
 	<script src="js/official_chart.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=7" defer></script>
-	<script src="js/lobby.js?v=7" defer></script>
+	<script src="js/esm.js?v=8" defer></script>
+	<script src="js/lobby.js?v=8" defer></script>
 </html>

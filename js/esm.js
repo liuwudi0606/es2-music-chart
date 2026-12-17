@@ -4,6 +4,9 @@ const laneRegex = /lane=(5|7|9|11)/;
 const videoRegex = /v=([A-Za-z0-9-_]{11})/;
 const stopRegex = /stop=(\d+(\.\d+)?)/;
 
+// 必须在任何可能触发触摸/主循环的逻辑之前初始化（避免 TDZ: Cannot access before initialization）
+let playMode = true;
+
 let ruler = 0;
 // set canvas size
 window.onresize = function(e) {
@@ -1128,23 +1131,34 @@ $("#fast_slow").on("change", function() {
 });
 
 
-let playMode = true;
 $("#playmode").on("click", function() {
 	playMode = !playMode;
 	let s = playMode ? "ENABLED" : "DISABLED";
 	this.dataset.translate = s;
 	this.innerHTML = Globals.getTranslation(s, document.documentElement.lang);
-}).trigger("click");
+});
+// 默认开启游玩模式（可点按），不要再 trigger 一次把状态翻反
+{
+	const btn = document.getElementById("playmode");
+	if (btn) {
+		btn.dataset.translate = "ENABLED";
+		btn.innerHTML = Globals.getTranslation("ENABLED", "zh-Hans");
+	}
+}
 
 let lang = "zh-Hans";
-let searchLang = /[?&]lang=(zh-Han[st]|en|ja)/.exec(location.href);
+let searchLang = /[?&]lang=(zh-Hans|en|ja)/.exec(location.href);
 if (searchLang)
 	lang = searchLang[1];
-$("#lang").on("change", function() {	
-	Globals.setTranslation(document.documentElement.lang = this.value);
-	let href = location.href.replace(/([?&]lang)=(zh-Han[st]|en|ja)/, `$1=${this.value}`);
+else if (window.localStorage.getItem("lang") === "zh-Hant")
+	window.localStorage.setItem("lang", "zh-Hans");
+$("#lang").on("change", function() {
+	let v = this.value === "zh-Hant" ? "zh-Hans" : this.value;
+	this.value = v;
+	Globals.setTranslation(document.documentElement.lang = v);
+	let href = location.href.replace(/([?&]lang)=(zh-Han[st]|en|ja)/, `$1=${v}`);
 	if (!/([?&]lang)=(zh-Han[st]|en|ja)/.test(location.href))
-		href += `${href.indexOf("?") == -1 ? "?" : "&"}lang=${this.value}`;
+		href += `${href.indexOf("?") == -1 ? "?" : "&"}lang=${v}`;
 	window.history.replaceState("", document.title, href);
 	document.title = Globals.getTranslation("TITLE", document.documentElement.lang);
 }).val(lang);
@@ -1191,5 +1205,20 @@ $("*[data-storable]").each(function() {
 }).trigger("input").trigger("change").on("change", function() {
 	window.localStorage.setItem(this.id, this.value);
 });
+
+// 强制简体：覆盖 localStorage 里可能残留的繁体
+(function forceHans() {
+	const sel = document.getElementById("lang");
+	if (sel && sel.value !== "zh-Hans" && sel.value !== "en" && sel.value !== "ja")
+		sel.value = "zh-Hans";
+	if (sel && (!sel.value || sel.value === "zh-Hant"))
+		sel.value = "zh-Hans";
+	if (sel) {
+		document.documentElement.lang = sel.value;
+		Globals.setTranslation(sel.value);
+		document.title = Globals.getTranslation("TITLE", sel.value);
+		window.localStorage.setItem("lang", sel.value);
+	}
+})();
 
 window.onresize();
