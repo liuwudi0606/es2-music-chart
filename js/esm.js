@@ -1598,8 +1598,9 @@ function mainLoop(t1) {
 			&& notes[headCursor].follows
 			&& !notes[headCursor].holdSegmentElement) {
 			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-			w.setAttribute("fill", "#fff9");
-			w.setAttribute("stroke-width", 2, "#fff");
+			// 官服长条半透明细带，勿用过白过粗的楔形
+			w.setAttribute("fill", "#ffffff66");
+			w.setAttribute("stroke", "none");
 			holdSegments.prepend(notes[headCursor].holdSegmentElement = w);
 		}
 	}
@@ -1737,10 +1738,13 @@ function mainLoop(t1) {
 				}
 				let params = pathPts.map(function([t, p]) {
 					let mRaw = multiplier(trackTime[note.group] - t);
-					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
+					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r 随 m 胀成白三角
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
+					// 官服长条带很细（对照红圈）：半宽约音符半径量级，勿用 56 那种粗楔
+					// 判定端略粗、圆心端更细，整体约为旧版一半偏细
+					let holdHalf = 26 * noteSize * (perf ? 0.8 : 1);
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
-						r = 56 * noteSize * m * (perf ? 0.85 : 1),
+						r = holdHalf * (0.42 + 0.58 * m),
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);

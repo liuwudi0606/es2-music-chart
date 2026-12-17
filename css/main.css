@@ -1471,7 +1471,10 @@ body.live-perf .note.note-img {
 	will-change: transform, top, left;
 }
 body.live-perf #hold_segments path {
-	fill: #fff6 !important;
+	fill: #ffffff55 !important;
+}
+#hold_segments path {
+	fill: #ffffff66;
 }
 body.live-perf #fps {
 	display: none !important;
