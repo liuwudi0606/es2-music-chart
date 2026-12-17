@@ -4,6 +4,18 @@
   flex-direction: column;
   background: #071018;
   color: #eef6ff;
+  /* 平板长按勿弹出系统选字/拷贝菜单，否则拖音符被抢走 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#editor_panel #editor_json,
+#editor_panel input,
+#editor_panel textarea,
+#editor_panel select {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 #editor_panel.hidden {
@@ -325,6 +337,14 @@
   background: linear-gradient(135deg, transparent 50%, #3fd0c9 50%);
   border-radius: 0 0 8px 0;
   opacity: 0.7;
+}
+
+#editor_grid_wrap,
+#editor_grid,
+.editor-stage {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #editor_grid {
