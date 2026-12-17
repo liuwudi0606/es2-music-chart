@@ -91,64 +91,22 @@
 			<div class="editor-toolbar">
 				<button type="button" class="ghost panel-back-inline" id="btn_editor_back">← 返回</button>
 				<strong>官方谱面编辑器</strong>
-				<label class="editor-snap-lab">吸附
-					<select id="editor_snap">
-						<option value="60">60ms</option>
-						<option value="120" selected>120ms</option>
-						<option value="240">240ms</option>
-						<option value="480">480ms</option>
-					</select>
-				</label>
-				<label class="editor-snap-lab" title="中心下沉、两侧上扬"><input type="checkbox" id="editor_arc_chk" checked> 弧形</label>
-				<button type="button" id="btn_editor_preview" title="右下角扇形预览">预览</button>
-				<button type="button" id="btn_editor_json" title="显示/隐藏右侧 JSON 与检查栏">JSON</button>
-				<label class="editor-snap-lab" title="列宽（轨距）">轨距
-					<input type="range" id="editor_col_scale" min="44" max="140" step="2" value="72">
-					<span id="editor_col_scale_txt" class="editor-scale-txt">72</span>
-				</label>
-				<label class="editor-snap-lab" title="纵向缩放；平板可在编辑区双指捏合，桌面 Ctrl+滚轮">纵向
-					<input type="range" id="editor_time_scale" min="4" max="60" step="1" value="16">
-					<span id="editor_time_scale_txt" class="editor-scale-txt">0.16</span>
-				</label>
-				<label class="editor-snap-lab" title="切换网格列数；6 键 LaneCount=6，7/9 键 LaneCount=15">键数
-					<select id="editor_key_count">
-						<option value="6">6键</option>
-						<option value="7">7键</option>
-						<option value="9" selected>9键</option>
-					</select>
-				</label>
 				<span id="editor_meta" class="editor-meta"></span>
 				<button type="button" id="btn_editor_undo" title="Ctrl+Z">撤销</button>
 				<button type="button" id="btn_editor_redo" title="Ctrl+Y">重做</button>
-				<button type="button" id="btn_editor_check">检查</button>
-				<button type="button" id="btn_editor_download" class="ghost">导出 JSON</button>
 				<span class="spacer"></span>
+				<button type="button" id="btn_editor_rail" class="on" title="显示/隐藏右侧分类栏">侧栏</button>
 				<button type="button" id="btn_editor_play">保存并试玩</button>
 				<button type="button" id="btn_editor_close" class="ghost">关闭</button>
 			</div>
-			<div class="editor-bgm-bar">
+			<div class="editor-transport" title="播放条常显；其余进右侧侧栏">
 				<input type="file" id="editor_bgm_file" accept="audio/*,.mp3,.wav,.ogg,.m4a" hidden>
-				<button type="button" id="btn_editor_bgm">加载 BGM</button>
 				<button type="button" id="btn_editor_bgm_play" title="空格">▶</button>
 				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
-				<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
-				<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
 				<button type="button" id="btn_editor_to_first" title="红线与 BGM 回到谱面 0">回首拍</button>
-				<button type="button" id="btn_editor_loop_a" title="把当前播放头设为循环起点">循环A</button>
-				<button type="button" id="btn_editor_loop_b" title="把当前播放头设为循环终点，播到 B 跳回 A">循环B</button>
-				<button type="button" id="btn_editor_loop_clear" class="ghost">清循环</button>
 				<audio id="editor_bgm_audio" preload="auto"></audio>
 			</div>
-			<div id="editor_tools" class="editor-tools"></div>
-			<div class="editor-ens-bar" title="对应官方 LiveSceneInformation：ensemble_time_*_time（毫秒，与 Note.Time 同轴）">
-				<span class="editor-ens-lab">特殊演出窗</span>
-				<label>Start <input type="number" id="editor_ens_start" step="1" placeholder="ms"></label>
-				<label>End <input type="number" id="editor_ens_end" step="1" placeholder="ms"></label>
-				<label>SuccessEnd <input type="number" id="editor_ens_success" step="1" placeholder="ms"></label>
-				<button type="button" id="btn_editor_ens_apply" class="ghost">应用</button>
-				<span class="editor-ens-hint">Start→Type5 灌槽 · Type5→End 演出空窗 · 成功可播到 SuccessEnd</span>
-			</div>
-			<div class="editor-body json-hidden" id="editor_body">
+			<div class="editor-main" id="editor_body">
 				<div class="editor-stage" id="editor_stage">
 					<div id="editor_grid_wrap">
 						<div id="editor_grid"></div>
@@ -169,12 +127,79 @@
 						<div id="editor_pv_resize" title="拖拽缩放"></div>
 					</div>
 				</div>
-				<div class="editor-side">
-					<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
-					<div id="editor_qc" class="editor-qc"></div>
-				</div>
+				<aside class="editor-rail" id="editor_rail" aria-label="编辑器分类侧栏">
+					<details class="editor-rail-sec" open data-sec="view">
+						<summary>视图</summary>
+						<div class="editor-rail-body">
+							<label class="editor-snap-lab">吸附
+								<select id="editor_snap">
+									<option value="60">60ms</option>
+									<option value="120" selected>120ms</option>
+									<option value="240">240ms</option>
+									<option value="480">480ms</option>
+								</select>
+							</label>
+							<label class="editor-snap-lab" title="中心下沉、两侧上扬"><input type="checkbox" id="editor_arc_chk" checked> 弧形</label>
+							<button type="button" id="btn_editor_preview" title="右下角扇形预览">预览</button>
+							<label class="editor-snap-lab" title="列宽（轨距）">轨距
+								<input type="range" id="editor_col_scale" min="44" max="140" step="2" value="72">
+								<span id="editor_col_scale_txt" class="editor-scale-txt">72</span>
+							</label>
+							<label class="editor-snap-lab" title="纵向缩放；平板可在编辑区双指捏合，桌面 Ctrl+滚轮">纵向
+								<input type="range" id="editor_time_scale" min="4" max="60" step="1" value="16">
+								<span id="editor_time_scale_txt" class="editor-scale-txt">0.16</span>
+							</label>
+							<label class="editor-snap-lab" title="切换网格列数；6 键 LaneCount=6，7/9 键 LaneCount=15">键数
+								<select id="editor_key_count">
+									<option value="6">6键</option>
+									<option value="7">7键</option>
+									<option value="9" selected>9键</option>
+								</select>
+							</label>
+						</div>
+					</details>
+					<details class="editor-rail-sec" open data-sec="audio">
+						<summary>音频 / 首拍</summary>
+						<div class="editor-rail-body editor-bgm-bar">
+							<button type="button" id="btn_editor_bgm">加载 BGM</button>
+							<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
+							<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
+							<button type="button" id="btn_editor_loop_a" title="把当前播放头设为循环起点">循环A</button>
+							<button type="button" id="btn_editor_loop_b" title="把当前播放头设为循环终点，播到 B 跳回 A">循环B</button>
+							<button type="button" id="btn_editor_loop_clear" class="ghost">清循环</button>
+						</div>
+					</details>
+					<details class="editor-rail-sec" open data-sec="tools">
+						<summary>音符工具</summary>
+						<div class="editor-rail-body">
+							<div id="editor_tools" class="editor-tools"></div>
+						</div>
+					</details>
+					<details class="editor-rail-sec" data-sec="ens" title="对应官方 LiveSceneInformation：ensemble_time_*_time（毫秒，与 Note.Time 同轴）">
+						<summary>特殊演出</summary>
+						<div class="editor-rail-body editor-ens-bar">
+							<label>Start <input type="number" id="editor_ens_start" step="1" placeholder="ms"></label>
+							<label>End <input type="number" id="editor_ens_end" step="1" placeholder="ms"></label>
+							<label>SuccessEnd <input type="number" id="editor_ens_success" step="1" placeholder="ms"></label>
+							<button type="button" id="btn_editor_ens_apply" class="ghost">应用</button>
+							<span class="editor-ens-hint">Start→Type5 灌槽 · Type5→End 演出空窗 · 成功可播到 SuccessEnd</span>
+						</div>
+					</details>
+					<details class="editor-rail-sec" data-sec="json" id="editor_json_sec">
+						<summary>JSON / 检查 <span id="editor_json_badge" class="editor-rail-badge" hidden></span></summary>
+						<div class="editor-rail-body editor-side">
+							<div class="editor-rail-actions">
+								<button type="button" id="btn_editor_check">检查</button>
+								<button type="button" id="btn_editor_download" class="ghost">导出 JSON</button>
+								<button type="button" id="btn_editor_json" class="ghost" title="展开/收起本栏">收起 JSON</button>
+							</div>
+							<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
+							<div id="editor_qc" class="editor-qc"></div>
+						</div>
+					</details>
+				</aside>
 			</div>
-			<div id="editor_status">快捷键：1–7 工具 · 9 特殊演出 · 8 橡皮 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍 · 长按音符拖动 · 拖红线/点左侧时间栏定位 · Shift+点空白只定位</div>
+			<div id="editor_status">快捷键：1–7 工具 · 9 特殊演出 · 8 橡皮 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍 · 长按音符拖动 · 拖红线/点左侧时间栏定位 · Shift+点空白只定位 · 侧栏可分类收纳</div>
 			<div id="editor_leave_modal" class="editor-leave-modal hidden" role="dialog" aria-modal="true">
 				<div class="editor-leave-card">
 					<p>谱面有未保存的改动，是否先导出保存？</p>
@@ -225,6 +250,7 @@
 
 				<h2>编辑器能力</h2>
 				<ul>
+					<li>右侧分类侧栏（视图 / 音频 / 工具 / 特殊演出 / JSON），可整栏收起</li>
 					<li>BGM 加载 / 空格播停 / <kbd>T</kbd> 钉首拍偏移</li>
 					<li>键数 6/7/9 切换网格；官方皮肤音符；播放时经过音符自动响 tap/flick 音效</li>
 					<li>撤销重做 Ctrl+Z/Y · 工具键 1–8 · Del 删除</li>

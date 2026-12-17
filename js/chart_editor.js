@@ -102,6 +102,9 @@
 		els.gridWrap = $("#editor_grid_wrap");
 		els.stage = $("#editor_stage");
 		els.body = $("#editor_body");
+		els.rail = $("#editor_rail");
+		els.jsonSec = $("#editor_json_sec");
+		els.jsonBadge = $("#editor_json_badge");
 		els.colScale = $("#editor_col_scale");
 		els.colScaleTxt = $("#editor_col_scale_txt");
 		els.timeScale = $("#editor_time_scale");
@@ -1275,10 +1278,23 @@
 		}
 
 		const items = (r.errors || []).concat(extra);
+		if (els.jsonBadge) {
+			if (items.length) {
+				els.jsonBadge.hidden = false;
+				els.jsonBadge.textContent = "⚠" + items.length;
+			} else {
+				els.jsonBadge.hidden = true;
+				els.jsonBadge.textContent = "";
+			}
+		}
 		const jsonBtn = $("#btn_editor_json");
 		if (jsonBtn) {
-			jsonBtn.textContent = items.length ? "JSON ⚠" + items.length : "JSON";
-			jsonBtn.title = items.length ? "检查发现 " + items.length + " 个问题，点开查看" : "显示/隐藏右侧 JSON 与检查栏";
+			jsonBtn.textContent = items.length ? "展开 JSON ⚠" + items.length : "收起 JSON";
+			jsonBtn.title = items.length ? "检查发现 " + items.length + " 个问题" : "收起 JSON 栏";
+		}
+		if (items.length && els.jsonSec) {
+			els.jsonSec.open = true;
+			showEditorRail(true);
 		}
 		if (!items.length) {
 			els.qc.innerHTML = `<div class="qc-ok">检查通过 · ${r.noteCount} 音 · 技能 ${r.skillCount}/5</div>`;
@@ -1287,6 +1303,14 @@
 		els.qc.innerHTML =
 			`<div class="qc-bad">发现问题 ${items.length}</div>` +
 			items.map((x) => `<div class="qc-item">${x}</div>`).join("");
+	}
+
+	function showEditorRail(on) {
+		if (!els.body) return;
+		els.body.classList.toggle("rail-hidden", !on);
+		els.body.classList.remove("json-hidden");
+		const railBtn = $("#btn_editor_rail");
+		if (railBtn) railBtn.classList.toggle("on", !!on);
 	}
 
 	/** opts.keyCount：强制键数（如大厅新建原创谱），否则按 LaneCount / 音符推断 */
@@ -1448,13 +1472,24 @@
 		if (loopABtn) loopABtn.onclick = () => setLoopPoint("A");
 		if (loopBBtn) loopBBtn.onclick = () => setLoopPoint("B");
 		if (loopClrBtn) loopClrBtn.onclick = clearLoop;
+		const railBtn = $("#btn_editor_rail");
+		if (railBtn && els.body) {
+			railBtn.classList.toggle("on", !els.body.classList.contains("rail-hidden"));
+			railBtn.onclick = () => {
+				const show = els.body.classList.contains("rail-hidden");
+				showEditorRail(show);
+				setStatus(show ? "已打开右侧分类侧栏" : "已收起侧栏，编辑区加宽", true);
+			};
+		}
 		const jsonBtn = $("#btn_editor_json");
-		if (jsonBtn && els.body) {
-			jsonBtn.classList.toggle("on", !els.body.classList.contains("json-hidden"));
+		if (jsonBtn) {
 			jsonBtn.onclick = () => {
-				const hidden = els.body.classList.toggle("json-hidden");
-				jsonBtn.classList.toggle("on", !hidden);
-				setStatus(hidden ? "已收起 JSON 栏" : "已展开 JSON 栏（改完失焦即应用）", true);
+				showEditorRail(true);
+				if (els.jsonSec) {
+					els.jsonSec.open = !els.jsonSec.open;
+					jsonBtn.textContent = els.jsonSec.open ? "收起 JSON" : "展开 JSON";
+				}
+				setStatus(els.jsonSec && els.jsonSec.open ? "已展开 JSON 栏" : "已收起 JSON 栏", true);
 			};
 		}
 		if (els.colScale) els.colScale.oninput = () => setColScale(+els.colScale.value);
