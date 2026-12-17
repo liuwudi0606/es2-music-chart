@@ -99,7 +99,7 @@ body.has-video-bg #live_bg .live-bg-ring {
 #touch_area { z-index: 4; }
 #menu_btn { z-index: 5; }
 #menu { z-index: 10040; }
-#btn_back_lobby { z-index: 10060; }
+#btn_back_lobby { z-index: 10030; }
 
 #combo {
 	position: fixed;

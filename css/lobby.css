@@ -639,7 +639,8 @@
   position: fixed;
   left: 12px;
   bottom: 12px;
-  z-index: 10060;
+  /* 低于 #menu(10040)，播放设置打开时不挡菜单文案 */
+  z-index: 10030;
   border: 0;
   border-radius: 999px;
   padding: 10px 16px;
@@ -660,14 +661,17 @@
   background: linear-gradient(180deg, rgba(36, 64, 84, 0.95), rgba(12, 24, 36, 0.95));
 }
 
-/* 离开大厅后始终可返回 */
+/* 离开大厅后可返回；编辑器/指南/加载页自带返回，勿再叠一层 */
 body:not(.lobby-open) #btn_back_lobby {
   display: inline-flex;
   align-items: center;
 }
 
-body.lobby-settings-open #btn_back_lobby {
-  display: none;
+body.lobby-settings-open #btn_back_lobby,
+#loading_screen:not(.hidden) ~ #btn_back_lobby,
+#editor_panel:not(.hidden) ~ #btn_back_lobby,
+#guide_panel:not(.hidden) ~ #btn_back_lobby {
+  display: none !important;
 }
 
 .panel-back,
