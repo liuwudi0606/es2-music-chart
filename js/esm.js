@@ -1083,7 +1083,11 @@ $("#menu_btn").on("click", function() {
 	$("#combo").hide();
 	scoreUp.removeClass("in-effect");
 	endEnsembleTime(true);
-}).trigger("click");
+});
+// 本地工具默认进大厅；不要像原版播放器那样启动就弹出播放设置（会闪一帧）
+stopLoop(true);
+$("#combo").hide();
+$("#menu").hide();
 
 $("#setting_yt").on("submit", function(e) {
 	e.preventDefault();
