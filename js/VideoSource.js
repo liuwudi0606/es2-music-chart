@@ -63,6 +63,16 @@ function _local(tag) {
 		stopLoop(false);
 	};
 	// 不在 onpause 停主循环：校准 AudioContext / 浏览器卡顿都可能误触发 pause，导致「突然没音乐」
+	// 缓冲等待时画面可能冻住；恢复后确保主循环还在（否则音符会按已走过的音频时间「飞」）
+	playerDOM.addEventListener("playing", function () {
+		wasPlaying = true;
+		if (typeof mainLoop === "function") {
+			try { mainLoop(); } catch (e) {}
+		}
+	});
+	playerDOM.addEventListener("waiting", function () {
+		// 仅标记；主循环仍用 currentTime，音频停则谱面停，不会脱同步
+	});
 
 	return {
 		get player() {
