@@ -3,7 +3,7 @@
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
 		<link rel="stylesheet" href="css/main.css?v=29">
 		<link rel="stylesheet" href="css/lobby.css?v=21">
-		<link rel="stylesheet" href="css/chart_editor.css?v=6">
+		<link rel="stylesheet" href="css/chart_editor.css?v=7">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width, viewport-fit=cover" />
 		<meta name="screen-orientation" content="landscape">
@@ -101,6 +101,15 @@
 				</label>
 				<label class="editor-snap-lab" title="中心下沉、两侧上扬"><input type="checkbox" id="editor_arc_chk" checked> 弧形</label>
 				<button type="button" id="btn_editor_preview" title="右下角扇形预览">预览</button>
+				<button type="button" id="btn_editor_json" title="显示/隐藏右侧 JSON 与检查栏">JSON</button>
+				<label class="editor-snap-lab" title="列宽（轨距）">轨距
+					<input type="range" id="editor_col_scale" min="44" max="140" step="2" value="72">
+					<span id="editor_col_scale_txt" class="editor-scale-txt">72</span>
+				</label>
+				<label class="editor-snap-lab" title="纵向缩放；平板可在编辑区双指捏合，桌面 Ctrl+滚轮">纵向
+					<input type="range" id="editor_time_scale" min="4" max="60" step="1" value="16">
+					<span id="editor_time_scale_txt" class="editor-scale-txt">0.16</span>
+				</label>
 				<label class="editor-snap-lab" title="切换网格列数；6 键 LaneCount=6，7/9 键 LaneCount=15">键数
 					<select id="editor_key_count">
 						<option value="6">6键</option>
@@ -124,6 +133,9 @@
 				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
 				<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
 				<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
+				<button type="button" id="btn_editor_loop_a" title="把当前播放头设为循环起点">循环A</button>
+				<button type="button" id="btn_editor_loop_b" title="把当前播放头设为循环终点，播到 B 跳回 A">循环B</button>
+				<button type="button" id="btn_editor_loop_clear" class="ghost">清循环</button>
 				<audio id="editor_bgm_audio" preload="auto"></audio>
 			</div>
 			<div id="editor_tools" class="editor-tools"></div>
@@ -135,10 +147,12 @@
 				<button type="button" id="btn_editor_ens_apply" class="ghost">应用</button>
 				<span class="editor-ens-hint">Start→Type5 灌槽 · Type5→End 演出空窗 · 成功可播到 SuccessEnd</span>
 			</div>
-			<div class="editor-body">
-				<div id="editor_grid_wrap">
-					<div id="editor_grid"></div>
-					<div id="editor_preview_box" class="editor-preview-box">
+			<div class="editor-body json-hidden" id="editor_body">
+				<div class="editor-stage" id="editor_stage">
+					<div id="editor_grid_wrap">
+						<div id="editor_grid"></div>
+					</div>
+					<div id="editor_preview_box" class="editor-preview-box hide">
 						<div class="pv-head" id="editor_pv_head">
 							<span>扇形预览</span>
 							<span class="grip">···</span>
@@ -159,7 +173,7 @@
 					<div id="editor_qc" class="editor-qc"></div>
 				</div>
 			</div>
-			<div id="editor_status">快捷键：1–7 工具 · 9 特殊演出 · 8 橡皮 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍</div>
+			<div id="editor_status">快捷键：1–7 工具 · 9 特殊演出 · 8 橡皮 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍 · 长按音符拖动 · 拖红线/点左侧时间栏定位 · Shift+点空白只定位</div>
 			<div id="editor_leave_modal" class="editor-leave-modal hidden" role="dialog" aria-modal="true">
 				<div class="editor-leave-card">
 					<p>谱面有未保存的改动，是否先导出保存？</p>
@@ -905,9 +919,9 @@
 	<script src="js/VideoSource.js?v=9"></script>
 	<script src="js/official_chart.js?v=5"></script>
 	<script src="js/official_judge.js?v=2"></script>
-	<script src="js/chart_editor.js?v=8"></script>
+	<script src="js/chart_editor.js?v=9"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=40" defer></script>
+	<script src="js/esm.js?v=41" defer></script>
 	<script src="js/lobby.js?v=23" defer></script>
 </html>

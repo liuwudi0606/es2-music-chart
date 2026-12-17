@@ -2303,6 +2303,7 @@ $("#chart_lvl").on("input", function(e) {
 
 $("input[type=range]").on("input", function(e) {
 	let a = $(`.range-value[data-value=${e.target.id}]`)[0];
+	if (!a) return;
 	let separator = a.dataset.separator || "";
 	let value = a.dataset.fixed 
 				? (+e.target.value).toFixed(a.dataset.fixed).replace(/\d+?(?=(\d{3})+[^\d])/g, `$&${separator}`)
