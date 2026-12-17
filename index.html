@@ -1,7 +1,7 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=21">
+		<link rel="stylesheet" href="css/main.css?v=22">
 		<link rel="stylesheet" href="css/lobby.css?v=19">
 		<link rel="stylesheet" href="css/chart_editor.css?v=6">
 		<meta charset="utf-8">
@@ -552,6 +552,19 @@
 							<button id="fs" data-translate="DISABLED">禁用</button>
 						</div>
 					</div>
+					<div class="subtitle">流畅模式</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="perf_mode" data-storable>
+								<option value="auto" selected>自动（平板/手机默认开）</option>
+								<option value="on">始终开启</option>
+								<option value="off">关闭</option>
+							</select>
+						</div>
+						<div class="row">
+							<span style="opacity:.75;font-size:12px;line-height:1.45">关模糊背景、发光滤镜与打击特效，减轻平板卡顿；桌面可关。</span>
+						</div>
+					</div>
 					<div class="header" data-translate="PLAYBACK_SETTINGS">谱面播放设置</div>
 					<div class="subtitle" data-translate="HI_SPEED">谱面速度</div>
 					<div class="row-group">
@@ -845,6 +858,6 @@
 	<script src="js/chart_editor.js?v=8"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=26" defer></script>
+	<script src="js/esm.js?v=27" defer></script>
 	<script src="js/lobby.js?v=20" defer></script>
 </html>

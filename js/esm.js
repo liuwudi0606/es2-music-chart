@@ -389,7 +389,29 @@ function loadJudgmentLine(count) {
 
 const HIT_EFFECT_CLASS = ["hit-tap", "hit-hold", "hit-flick", "hit-skill"];
 
+function preferPerfMode() {
+	try {
+		if (window.matchMedia("(pointer: coarse)").matches) return true;
+		if (navigator.maxTouchPoints > 1) return true;
+		if (typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 4) return true;
+	} catch (e) {}
+	return false;
+}
+
+function isPerfMode() {
+	const sel = document.getElementById("perf_mode");
+	const v = sel ? sel.value : "auto";
+	if (v === "on") return true;
+	if (v === "off") return false;
+	return preferPerfMode();
+}
+
+function syncLivePerfClass() {
+	document.body.classList.toggle("live-perf", isPerfMode());
+}
+
 function popTapEffect(position, count, effect) {
+	if (isPerfMode()) return;
 	let a = effectTemplate.cloneNode(true);
 	let angle = (270 + 120 * position / (count - 1)) * Math.PI / 180;
 	a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
@@ -679,6 +701,9 @@ let stopTime = 0;
 let chartStopTime = 0;
 let chartEndNotified = false;
 let fps = Array(50).fill(0), fpsCursor = 0;
+let holdSEPlaying = false;
+let holdPathFrame = 0;
+let asRaf = 0;
 let comboSP1 = 0, comboSP2 = 0, comboSP1Lv = 0, comboSP2Lv = 0, perfectSP = 0;
 let hasEnsembleNote = false;
 let isChallenge = false, aaScore = 0;
@@ -1105,11 +1130,21 @@ function mainLoop(t1) {
 			}
 			
 			if (note.follows && note.holdSegmentElement) {
+				const perf = document.body.classList.contains("live-perf");
+				// 流畅模式：隔帧更新长条路径，并简化为两端点条带
+				if (perf && (holdPathFrame & 1) && note._holdPathCached) {
+					/* keep previous path */
+				} else {
 				let command1 = "", command2 = "", l = note.followPath.length;
-				let params = note.followPath.map(function([t, p]) {
+				let pathPts = note.followPath;
+				if (perf && l > 2) {
+					pathPts = [note.followPath[0], note.followPath[l - 1]];
+					l = 2;
+				}
+				let params = pathPts.map(function([t, p]) {
 					let m = multiplier(trackTime[note.group] - t),
 						d = 95 + 705 * (m - 1/3) * 1.5,
-						r = 56 * noteSize * m,
+						r = 56 * noteSize * m * (perf ? 0.85 : 1),
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);
@@ -1149,7 +1184,8 @@ function mainLoop(t1) {
 					}
 				}
 				note.holdSegmentElement.setAttribute("d", command1 + command2);
-				
+				note._holdPathCached = true;
+				}
 			}
 			if (!playMode && note.headTime <= nowTime && note.time > nowTime)
 				playHoldSE = true;
@@ -1179,6 +1215,7 @@ function mainLoop(t1) {
 	}
 
 	if (playHoldSE) {
+		holdSEPlaying = true;
 		let p = holdSE[holdSECursor = (holdSECursor + 1) % holdSELength];
 		if (p.paused || p.ended) {
 			p.currentTime = 0;
@@ -1186,8 +1223,12 @@ function mainLoop(t1) {
 			if (hp && hp.catch) hp.catch(function () {});
 		}
 	}
-	else 
+	else if (holdSEPlaying) {
+		holdSEPlaying = false;
 		holdSE.each(function() {this.pause();});
+	}
+
+	holdPathFrame++;
 
     let renderTime = performance.now() - t1;
 	const audioT = nowTime - offset - songChartOffset;
@@ -1205,12 +1246,12 @@ function mainLoop(t1) {
 	} catch (e) {}
 
     if (!mediaEnded && stopTime > audioT) {
-        //asTimeout = requestAnimationFrame(mainLoop);
-        asTimeout = setTimeout(mainLoop, renderTime < 940 / 60 ? 1000 / 60 - renderTime : 1);
+		asRaf = requestAnimationFrame(mainLoop);
+		asTimeout = null;
 
-        if (fps[0]) 
-            fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
-        fps[fpsCursor] = t1;
+		if (!document.body.classList.contains("live-perf") && fps[0])
+			fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
+		fps[fpsCursor] = t1;
 		fpsCursor = (fpsCursor + 1) % 50;
     }
     else {
@@ -1280,6 +1321,12 @@ function showLiveResult() {
 function stopLoop(manual) {
 	clearTimeout(asTimeout);
 	asTimeout = null;
+	if (asRaf) {
+		cancelAnimationFrame(asRaf);
+		asRaf = 0;
+	}
+	holdSEPlaying = false;
+	holdPathFrame = 0;
 	const vs = activeVideoSource();
 	try {
 		if (vs && vs.player && typeof vs.player.stopVideo === "function") vs.player.stopVideo();
@@ -1597,6 +1644,7 @@ $("#close_menu").on("click", function() {
 		$("#judgment_sp").hide();
 		$("#menu").hide();
 		document.body.classList.remove("lobby-open", "lobby-settings-open");
+		syncLivePerfClass();
 		renderComboDigits(0, "normal");
 		setComboVisible(false);
 		syncStopTimeWithMedia();
@@ -1865,7 +1913,10 @@ $("*[data-storable]").each(function() {
 	}
 }).trigger("input").trigger("change").on("change", function() {
 	window.localStorage.setItem(this.id, this.value);
+	if (this.id === "perf_mode") syncLivePerfClass();
 });
+
+syncLivePerfClass();
 
 // 强制简体：覆盖 localStorage 里可能残留的繁体
 (function forceHans() {

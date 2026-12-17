@@ -1298,3 +1298,45 @@ body.show-debug #fps {
 #offset_cal_start {
   background: rgba(63, 208, 201, 0.35);
 }
+
+/* —— 流畅模式（平板/手机）：去掉昂贵 filter / 特效 —— */
+body.live-perf #live_bg_img {
+	filter: none !important;
+	opacity: 0.35;
+	width: 100%;
+	height: 100%;
+}
+body.live-perf.live-bg-art #live_bg_img {
+	opacity: 0.45;
+}
+body.live-perf #live_bg .live-bg-ring {
+	box-shadow: none;
+	opacity: 0.4;
+}
+body.live-perf #combo.official-combo .combo-digits img,
+body.live-perf #combo.official-combo .combo-tag,
+body.live-perf .mark.lane-pad,
+body.live-perf .mark.lane-pad.ensemble-glow,
+body.live-perf #line.judgment-arc img,
+body.live-perf #line.judgment-arc.ensemble img {
+	filter: none !important;
+}
+body.live-perf .mark.effect.official-hit {
+	display: none !important;
+}
+body.live-perf .mark.effect.official-hit .hit-light {
+	mix-blend-mode: normal;
+}
+body.live-perf .note.note-img {
+	/* 用 transform 缩放，少改 width/height 触发布局 */
+	width: calc(28 * var(--note-size) * var(--ruler));
+	height: calc(28 * var(--note-size) * var(--ruler));
+	transform: translate(-50%, -50%) scale(var(--multiplier));
+	will-change: transform, top, left;
+}
+body.live-perf #hold_segments path {
+	fill: #fff6 !important;
+}
+body.live-perf #fps {
+	display: none !important;
+}
