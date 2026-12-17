@@ -1919,6 +1919,8 @@ $("#close_menu").on("click", function() {
 		$("#menu").hide();
 		document.body.classList.remove("lobby-open", "lobby-settings-open");
 		syncLivePerfClass();
+		if (typeof window.tryLockLandscape === "function") window.tryLockLandscape();
+		if (typeof window.syncLandscapeGate === "function") window.syncLandscapeGate();
 		renderComboDigits(0, "normal");
 		setComboVisible(false);
 		syncStopTimeWithMedia();
@@ -2095,8 +2097,15 @@ $("#fs").on("click", function() {
 	if (document.fullscreenElement || document.mozFullScreenElement 
 		|| document.webkitFullscreenElement || document.msFullscreenElement)
 		(document.exitFullscreen || document.webkitExitFullscreen).call(document);
-	else
-		(document.body.requestFullscreen || document.body.webkitRequestFullscreen).call(document.body);
+	else {
+		const req = (document.body.requestFullscreen || document.body.webkitRequestFullscreen).call(document.body);
+		if (req && req.then)
+			req.then(function () {
+				if (typeof window.tryLockLandscape === "function") window.tryLockLandscape();
+			}).catch(function () {});
+		else if (typeof window.tryLockLandscape === "function")
+			window.tryLockLandscape();
+	}
 });
 
 

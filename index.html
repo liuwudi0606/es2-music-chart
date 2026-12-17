@@ -1,13 +1,24 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=23">
+		<link rel="stylesheet" href="css/main.css?v=24">
 		<link rel="stylesheet" href="css/lobby.css?v=19">
 		<link rel="stylesheet" href="css/chart_editor.css?v=6">
 		<meta charset="utf-8">
-		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
+		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width, viewport-fit=cover" />
+		<meta name="screen-orientation" content="landscape">
+		<meta name="x5-orientation" content="landscape">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<link rel="manifest" href="manifest.webmanifest">
 	</head>
 	<body class="lobby-open">
+		<div id="rotate_gate" class="rotate-gate" hidden aria-hidden="true">
+			<div class="rotate-gate-card">
+				<div class="rotate-gate-icon" aria-hidden="true">↻</div>
+				<p class="rotate-gate-title">请横屏游玩</p>
+				<p class="rotate-gate-sub">手机 / 平板请旋转至横屏后继续</p>
+			</div>
+		</div>
 		<div id="lobby">
 			<div class="lobby-top">
 				<div class="lobby-brand">偶像梦幻祭2 · Music 本地谱面工具</div>
@@ -851,6 +862,7 @@
 		</div>
 	</body>
 	<script src="js/jquery.min.js"></script>
+	<script src="js/landscape.js?v=1"></script>
 	<script src="js/global.js?v=9"></script>
 	<script src="js/VideoSource.js?v=9"></script>
 	<script src="js/official_chart.js?v=5"></script>
@@ -858,6 +870,6 @@
 	<script src="js/chart_editor.js?v=8"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=30" defer></script>
+	<script src="js/esm.js?v=31" defer></script>
 	<script src="js/lobby.js?v=20" defer></script>
 </html>

@@ -1,0 +1,9 @@
+{
+  "name": "偶像梦幻祭2 Music 谱面工具",
+  "short_name": "ES2 Music",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#05070f",
+  "theme_color": "#05070f"
+}

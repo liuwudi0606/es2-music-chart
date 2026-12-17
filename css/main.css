@@ -1349,3 +1349,62 @@ body.live-perf #judgment {
 	animation: none !important;
 	transform: translateX(-50%);
 }
+
+/* —— 手机/平板竖屏拦截：强制提示横屏 —— */
+.rotate-gate {
+	position: fixed;
+	inset: 0;
+	z-index: 200000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background:
+		radial-gradient(ellipse 80% 60% at 50% 40%, rgba(63, 208, 201, 0.12), transparent 60%),
+		#05070f;
+	color: #eef6ff;
+	text-align: center;
+	touch-action: none;
+}
+.rotate-gate[hidden] {
+	display: none !important;
+}
+.rotate-gate-card {
+	max-width: 320px;
+}
+.rotate-gate-icon {
+	font-size: 64px;
+	line-height: 1;
+	margin-bottom: 16px;
+	color: #3fd0c9;
+	animation: rotate-gate-spin 2.4s ease-in-out infinite;
+}
+.rotate-gate-title {
+	margin: 0 0 8px;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+.rotate-gate-sub {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.5;
+	color: #9db0c7;
+}
+@keyframes rotate-gate-spin {
+	0%, 100% { transform: rotate(0deg); }
+	40% { transform: rotate(90deg); }
+	60% { transform: rotate(90deg); }
+}
+body.portrait-blocked {
+	overflow: hidden !important;
+}
+body.portrait-blocked #lobby,
+body.portrait-blocked #board,
+body.portrait-blocked #touch_area,
+body.portrait-blocked #menu,
+body.portrait-blocked #editor_panel,
+body.portrait-blocked #loading_screen {
+	visibility: hidden !important;
+	pointer-events: none !important;
+}
