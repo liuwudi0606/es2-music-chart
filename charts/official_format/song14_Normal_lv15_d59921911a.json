@@ -1,0 +1,33 @@
+{
+  "source": "d59921911a9c125969c49e30c60eae7b.bin",
+  "meta": {
+    "chartId": 142,
+    "SongId": 14,
+    "DifficultyType": 2,
+    "Level": 15,
+    "LaneCount": 15,
+    "declaredNotes": 230
+  },
+  "note": "Notes array uses a compact encoding after the first few full MessagePack maps; declaredNotes is the official count. carvedNotes are fully-keyed maps recovered as-is.",
+  "LaneCount": 7,
+  "Notes": [
+    {
+      "Id": 1,
+      "Type": 1,
+      "Time": 960,
+      "Lane": 3,
+      "FlickDirection": 0,
+      "ParentId": 0,
+      "group_id": 0,
+      "volume": 100
+    }
+  ],
+  "SpeedChanges": [
+    {
+      "began_at": 0,
+      "speed": 100,
+      "group_id": 0
+    }
+  ],
+  "carvedNotes": 1
+}

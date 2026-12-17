@@ -1,0 +1,10 @@
+# 本地杂项
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 不上传过大的临时文件
+*.tmp
+*.bak

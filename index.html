@@ -1,0 +1,604 @@
+<html>
+	<head>
+		<title>偶像梦幻祭2 Music 本地谱面工具</title>
+		<link rel="stylesheet" href="css/main.css?v=7">
+		<link rel="stylesheet" href="css/lobby.css?v=7">
+		<meta charset="utf-8">
+		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
+	</head>
+	<body>
+		<div id="lobby">
+			<div class="lobby-top">
+				<div class="lobby-brand">偶像梦幻祭2 · Music 本地谱面工具</div>
+				<div class="lobby-actions">
+					<button type="button" class="ghost" id="btn_open_settings">播放设置</button>
+					<button type="button" class="ghost" id="btn_open_guide">谱面格式</button>
+					<button type="button" class="ghost" id="btn_open_editor">原创谱编辑器</button>
+				</div>
+			</div>
+			<div class="lobby-body">
+				<div class="song-list" id="song_list"></div>
+				<div class="song-detail" id="song_detail"></div>
+				<div class="lobby-stage" aria-hidden="true">
+					<img src="assets/official_notes/notes_a_tap.png" alt="">
+					<img src="assets/official_notes/notes_a_longtap.png" alt="">
+					<img src="assets/official_notes/notes_a_swipe_left.png" alt="">
+					<img src="assets/official_notes/notes_a_swipe_right.png" alt="">
+					<img src="assets/official_notes/notes_a_skill.png" alt="">
+					<img src="assets/official_notes/notes_a_dia.png" alt="">
+					<img src="assets/official_notes/notes_a_swipe_top.png" alt="">
+					<span class="hint">可先点「播放设置」调速度/延迟 · 确定后也会先出设置再开打</span>
+				</div>
+			</div>
+		</div>
+		<div id="loading_screen" class="hidden">
+			<button type="button" class="panel-back" id="btn_loading_back">← 返回选歌</button>
+			<img id="loading_jacket" src="assets/jacket_red_garden.png" alt="">
+			<div class="diff-badge" id="loading_diff">EXPERT</div>
+			<h1 id="loading_title">加载中</h1>
+			<p id="loading_credits"></p>
+			<div class="bar"><i></i></div>
+		</div>
+		<div id="editor_panel" class="hidden">
+			<div class="editor-toolbar">
+				<button type="button" class="ghost panel-back-inline" id="btn_editor_back">← 返回</button>
+				<strong>原创谱面编译器</strong>
+				<button type="button" id="btn_editor_check">编译检查</button>
+				<button type="button" id="btn_editor_download" class="ghost">导出 .txt</button>
+				<span class="spacer"></span>
+				<button type="button" id="btn_editor_play">保存并试玩</button>
+				<button type="button" id="btn_editor_close" class="ghost">关闭</button>
+			</div>
+			<textarea id="editor_textarea" spellcheck="false"></textarea>
+			<div id="editor_status">在左侧曲库选歌后点「编辑谱面」，或直接写新谱。</div>
+		</div>
+		<div id="guide_panel" class="hidden">
+			<div class="guide-toolbar">
+				<button type="button" class="ghost panel-back-inline" id="btn_guide_back">← 返回</button>
+				<strong>谱面格式说明</strong>
+				<span class="spacer"></span>
+				<button type="button" id="btn_guide_close" class="ghost">关闭</button>
+			</div>
+			<div class="guide-body">
+				<h1>原创谱面格式</h1>
+				<p class="tip">本地创作用 esm 文本谱（可手写 / 编译 / 试玩）。曲库也可直接挂官方 JSON（Live 内存扒的全键），加载时自动转换。浏览器打开 <code>.md</code> 会空白，请用本页阅读。</p>
+
+				<h2>最小模板</h2>
+				<pre>NORMAL_LEVEL_5
+lane=7
+1#0.000:4:120
+:0_0+0/4@O0
+_1+0/4@O-1
+_2+0/4@O1
+_3+0/4@O0
+stop=32</pre>
+				<p>也可挂 YouTube：<code>v=xxxxxxxxxxx</code>（11 位视频 ID）。</p>
+
+				<h2>难度行</h2>
+				<p><code>[难度]_LEVEL_[等级]</code></p>
+				<ul>
+					<li>难度：<code>EASY</code> / <code>NORMAL</code> / <code>HARD</code> / <code>EXPERT</code> / <code>SPECIAL</code></li>
+					<li>等级：1–31，可加 <code>+</code>（如 <code>28+</code> = 28.5）</li>
+					<li>Easy/Normal 默认 7 键；Hard 及以上默认 9 键（可用 <code>lane=7</code> 强制）</li>
+				</ul>
+
+				<h2>BPM 段</h2>
+				<pre>1#0.000:4:120
+2#16.000:4:150</pre>
+
+				<h2>时间写法</h2>
+				<ul>
+					<li>绝对秒：<code>12.450</code></li>
+					<li>小节拍：<code>1:0_0+0/4</code> = 第 1 段、小节 0、拍 0</li>
+					<li>可省略与上一行相同的前缀：<code>_1+0/4</code>、<code>+2/4</code></li>
+				</ul>
+
+				<h2>音符</h2>
+				<p><code>[时间]@[类型][轨道]</code></p>
+				<table>
+					<thead><tr><th>类型</th><th>含义</th></tr></thead>
+					<tbody>
+						<tr><td><code>O</code></td><td>普通点击</td></tr>
+						<tr><td><code>S</code></td><td>技能键（全谱最多 5 个）</td></tr>
+						<tr><td><code>L</code> / <code>R</code></td><td>左 / 右滑</td></tr>
+						<tr><td><code>U</code> / <code>D</code></td><td>上 / 下滑</td></tr>
+					</tbody>
+				</table>
+				<p>轨道：中心为 <code>0</code>，左 <code>-1..-4</code>，右 <code>1..4</code>（可用 <code>.5</code>）</p>
+				<pre>@O0
+@S-3
+@L1.5
+@R4</pre>
+				<p>同拍多押：同一时间写多个 <code>@...</code>。长条：头音符 + <code>=</code> 接续节点。</p>
+				<pre>1:0_0+0/4@O2
+    =+2/4@O4</pre>
+				<p>集合演出：<code>?</code> 开始 → <code>!</code> 集合键 → <code>~</code> 结束。</p>
+
+				<h2>官方 JSON</h2>
+				<p>在 <code>songs/library.json</code> 把 <code>chart</code> 指到 <code>charts/official_format/*.json</code> 即可。字段对齐官方 <code>Note</code>（Id / Type / Time / Lane / ParentId…）。详情见仓库内 <code>官方谱面逻辑参考.md</code>。</p>
+
+				<h2>工作流</h2>
+				<ol>
+					<li>大厅选歌试玩</li>
+					<li>「原创谱编辑器」改 BPM / 音符</li>
+					<li>「编译检查」→「保存并试玩」</li>
+					<li>导出 <code>.txt</code> 放到 <code>charts/user/</code>，并在曲库登记</li>
+				</ol>
+			</div>
+		</div>
+		<button type="button" id="btn_back_lobby" title="返回选歌">← 返回选歌</button>
+		<template id="judgment_mark">
+			<img class="mark lane-pad" src="assets/official_notes/notes_a_tap.png" alt="" draggable="false">
+		</template>
+		<template id="effect">
+			<span class="mark effect official-hit">
+				<img class="hit-circle" src="assets/official_notes/music_es_notes_effect_circle.png" alt="" draggable="false">
+				<img class="hit-light" src="assets/official_notes/music_es_notes_effect_light.png" alt="" draggable="false">
+			</span>
+		</template>
+		<template id="notes">
+			<img class="note note-img" id="note_skill" src="assets/official_notes/notes_a_skill.png" alt="skill" draggable="false">
+			<img class="note note-img" id="note_ens" src="assets/official_notes/notes_a_dia.png" alt="ensemble" draggable="false">
+			<img class="note note-img" id="note_tap_1" src="assets/official_notes/notes_a_tap.png" alt="tap" draggable="false">
+			<img class="note note-img" id="note_hold_1" src="assets/official_notes/notes_a_longtap.png" alt="long" draggable="false">
+			<img class="note note-img" id="note_knot_1" src="assets/official_notes/notes_a_longtap_sub.png" alt="long-sub" draggable="false">
+			<img class="note note-img" id="note_flick_left_1" src="assets/official_notes/notes_a_swipe_left.png" alt="swipe-left" draggable="false">
+			<img class="note note-img" id="note_flick_right_1" src="assets/official_notes/notes_a_swipe_right.png" alt="swipe-right" draggable="false">
+			<img class="note note-img" id="note_flick_up_1" src="assets/official_notes/notes_a_swipe_top.png" alt="swipe-up" draggable="false">
+			<img class="note note-img" id="note_flick_down_1" src="assets/official_notes/notes_a_swipe_bottom.png" alt="swipe-down" draggable="false">
+		</template>
+		<div id="yt" class="external-source"></div>
+		<video id="local_video" class="external-source">
+			<source>
+		</video>
+		<audio id="local_audio" class="external-source">
+			<source>
+		</audio>
+		<!-- SE -->
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-tap" preload>
+			<source src="se/tap.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-segment" preload>
+			<source src="se/segment.wav">
+		</audio>
+		<audio class="se-skill" preload>
+			<source src="se/skill.wav">
+		</audio>
+		<audio class="se-spp" preload>
+			<source src="se/spp.wav">
+		</audio>
+		<audio class="se-hold" preload loop>
+			<source src="se/hold.wav">
+		</audio>
+		<audio class="se-flick" preload>
+			<source src="se/flick.wav">
+		</audio>
+		<audio class="se-flick" preload>
+			<source src="se/flick.wav">
+		</audio>
+		<audio class="se-flick" preload>
+			<source src="se/flick.wav">
+		</audio>
+		<audio class="se-flick" preload>
+			<source src="se/flick.wav">
+		</audio>
+		<!-- END SE -->
+		<div id="live_bg" aria-hidden="true">
+			<img id="live_bg_img" src="assets/stage_bg.jpg" alt="">
+			<div class="live-bg-veil"></div>
+			<div class="live-bg-ring"></div>
+		</div>
+		<div id="brightness_mask"></div>
+		<div id="board" draggable="false">
+			<div class="ui">
+				<div id="fps"></div>
+				<svg id="line" viewBox="0 0 1400 406">
+					<path d="M1393,3 A800,800,0,0,1,7,3" stroke="#fff" stroke-width="5" fill="#fff0" />
+				</svg>
+				<div id="judgment_line">
+				</div>
+				<svg id="simul_guide" viewBox="0 0 2500 2500">
+				</svg>
+				<svg id="hold_segments" viewBox="0 0 2500 2500">
+					<defs>
+						<mask id="main_region">
+							<circle cx="1250" cy="1250" r="800" fill="white" />
+							<circle cx="1250" cy="1250" r="95" fill="black" />
+						</mask>
+					</defs>
+					<g style="mask: url(#main_region)">
+					
+					
+					</g>
+				</svg>
+				<div id="note_container">
+				</div>
+				<div id="voltage">
+					<svg viewBox="0 0 556 60">
+						<defs>
+							<linearGradient id="g1" x1="0%" y1="10%" x2="100%" y2="0%">
+								<stop offset="0%" style="stop-color: #00c;" />
+								<stop offset="20%" style="stop-color: #fff;" />
+							</linearGradient>
+							<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%">
+								<stop offset="0%" style="stop-color: #ff0;" />
+								<stop offset="50%" style="stop-color: #ff0;" />
+								<stop offset="50%" style="stop-color: #f90;" />
+							</linearGradient>
+							<mask id="groove">
+								<rect width="556" height="60" fill="white" />
+								<path d="M307,22 L313,10 L541,10 A5,5,0,0,1,546,15 L546,34 A16,16,0,0,1,530,50 L73,50 A5,5,0,0,1,68,45 L68,38 A16,16,0,0,1,84,22 Z" fill="black" />
+							</mask>
+							<mask id="gauge">
+								<rect x="67" y="0" width="480" height="60" fill="white" />
+							</mask>
+						</defs>
+						<rect x="67" y="0" width="480" height="60" fill="url(#g2)" mask="url(#gauge)" />
+						<rect width="556" height="60" fill="url(#g1)" mask="url(#groove)" />
+						<path d="M307,40 L316,60 L298,60 Z" fill="#006" />
+					</svg>
+					<div id="vol_word" class="outline" data-text="演唱会热度"></div>
+					<div id="clear_word" class="outline" data-text="CLEAR"></div>
+					<div id="voltage_sp" class="support">♪ SUPPORT</div>
+				</div>
+				<div id="ens_marker" class="ensemble-time">♪
+					<svg id="ens_gauge" viewBox = "0 0 158 57">
+						<mask id="gauge3">
+							<path d="M10,1 A80,80,0,0,0,148,1 L157,15 A95,95,0,0,1,1,15 Z" fill="white" />
+						</mask>
+						<rect x="1" y="1" width="156" height="55" fill="#000" mask="url(#gauge3)" />
+						<rect id="ens_fill" x="1" y="1" width="140" height="55" fill="#ff6" mask="url(#gauge3)" />
+						<path d="M10,1 A80,80,0,0,0,148,1 L157,15 A95,95,0,0,1,1,15 Z" stroke="#006" stroke-width="2" fill="#0000" />
+					</svg>
+					<div id="ensemble_sp" class="support">♪ SUPPORT</div>
+				</div>
+				<div id="score">
+					<svg viewBox="0 0 993 60">
+						<defs>
+							<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%">
+								<stop offset="0%" style="stop-color: #ff0;" />
+								<stop offset="50%" style="stop-color: #fcc;" />
+							</linearGradient>
+							<linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="0%">
+								<stop offset="0%" style="stop-color: #cf0;" />
+								<stop offset="10%" style="stop-color: #09f;" />
+								<stop offset="33%" style="stop-color: #fc0;" />
+								<stop offset="60%" style="stop-color: #f99;" />
+								<stop offset="100%" style="stop-color: #ff0;" />
+							</linearGradient>
+							<mask id="groove2">
+								<rect width="993" height="60" fill="white" />
+								<path d="M978,10 A5,5,0,0,1,983,15 L983,34 A16,16,0,0,1,967,50 L15,50 A5,5,0,0,1,10,45 L10,26 A16,16,0,0,1,26,10 Z" fill="black" />
+							</mask>
+							<mask id="gauge2">
+								<rect x="9" y="0" width="975" height="60" fill="white" />
+							</mask>
+						</defs>
+						<rect id="gauge_fill" x="9" y="0" width="975" height="60" fill="url(#g3)" mask="url(#gauge2)" />
+						<path id="grad_c" class="grads" d="M109,10 l0,40 Z" stroke-width="3" stroke="#fff" fill="#fff0" />
+						<path id="grad_b" class="grads" d="M341,10 l0,40 Z" stroke-width="3" stroke="#fff" fill="#fff0" />
+						<path id="grad_a" class="grads" d="M606,10 l0,40 Z" stroke-width="3" stroke="#fff" fill="#fff0" />
+						<path id="grad_s" class="grads" d="M606,10 l0,40 Z" stroke-width="3" stroke="#fff" fill="#fff0" />
+						<rect width="993" height="60" fill="#fff" mask="url(#groove2)" />
+					</svg>
+					<div class="gauge-letters judge-letters gauge-c judge-c" data-letter="C"></div>
+					<div class="gauge-letters judge-letters gauge-b judge-b" data-letter="B"></div>
+					<div class="gauge-letters judge-letters gauge-a judge-a" data-letter="A"></div>
+					<div class="gauge-letters judge-letters gauge-s judge-s" data-letter="S"></div>
+					<div class="gauge-letters judge-letters gauge-s2 judge-s" data-letter="S"></div>
+					<div class="gauge-letters judge-letters gauge-sp judge-sp" data-letter="S+"></div>
+					<div id="score_word" class="outline" data-text="SCORE">SCORE</div>
+					<div id="score_num" class="number-outline">
+						<div class="base outline">00114514</div>
+						<div class="show"><span class="leading_zeros">00</span>114514</div>
+					</div>
+					<div id="score_up">SCORE UP</div>
+				</div>
+			</div>
+			<div class="ui">
+				<div id="combo" class="top-center official-combo">
+					<div id="combo_num" class="combo-digits" aria-hidden="true"></div>
+					<img id="combo_word" class="combo-tag" src="assets/official_notes/musicgame_tag_combo.png" alt="COMBO" draggable="false">
+				</div>
+				<div id="judgment" class="center perfect official-judge" data-judge="PERFECT">
+					<div id="judgment_fs" class="fastslow" data-judge="FAST"></div>
+					<div id="judgment_sp" class="support">♪ SUPPORT</div>
+				</div>
+			</div>
+		</div>
+		<div id="touch_area" draggable="false"></div>
+		<button id="menu_btn">II</button>
+		<div id="menu">
+			<div class="container menu-theme">
+				<div class="menu-toolbar">
+					<button type="button" class="menu-back" id="btn_menu_back">← 返回选歌</button>
+					<div class="menu-title">播放设置</div>
+					<span class="spacer"></span>
+				</div>
+				<div class="scroll">
+					<div class="header" data-translate="VIDEO_SETTINGS">影片設定</div>
+					<div class="subtitle" data-translate="SOURCE">來源</div>
+					<div class="row-group">
+						<select id="setting_src_type" data-storable>
+							<option value="yt">YouTube</option>
+							<option value="local_video" data-translate="LOCAL_VIDEO">本地影片</option>
+							<option value="local_audio" data-translate="LOCAL_AUDIO">本地音檔</option>
+						</select>
+						<form class="setting-src-types" id="setting_yt" class="row">
+							https://youtube.com/watch?v=<input type="text" id="yt_videoid" name="yt_videoid" maxlength="11" pattern="[0-9A-Za-z_-]{11}" required data-storable>
+							<button data-translate="LOAD">載入</button>
+						</form>
+						<form class="setting-src-types" id="setting_local_video" class="row">
+							<input type="file" id="local_video_path" name="local_video_path" required>
+							<button data-translate="LOAD">載入</button>
+						</form>
+						<form class="setting-src-types" id="setting_local_audio" class="row">
+							<input type="file" id="local_audio_path" name="local_audio_path" required>
+							<button data-translate="LOAD">載入</button>
+						</form>
+					</div>
+					<div class="subtitle" data-translate="BRIGHTNESS">亮度</div>
+					<div class="row-group">
+						<div class="row">
+							-100% <input type="range" min="-100" max="100" step="10" value="100" class="settings" id="brightness" data-storable> 100% <label class="range-value" data-value="brightness" data-format="_%"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="VOLUME">音量</div>
+					<div class="row-group">
+						<div class="row">
+							0% <input type="range" min="0" max="100" step="1" value="100" class="settings" id="volume" data-storable> 100% <label class="range-value" data-value="volume" data-format="_%"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="FULLSCREEN">全螢幕模式</div>
+					<div class="row-group">
+						<div class="row">
+							<button id="fs" data-translate="DISABLED">停用</button>
+						</div>
+					</div>
+					<div class="header" data-translate="PLAYBACK_SETTINGS">譜面播放設定</div>
+					<div class="subtitle" data-translate="HI_SPEED">譜面速度</div>
+					<div class="row-group">
+						<div class="row">
+							1.0 <input type="range" min="1" max="20" step="0.1" value="7" class="settings" id="hi_speed" data-storable> 20.0 <label class="range-value" data-value="hi_speed" data-format="_" data-fixed="1"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="OFFSET">譜面延遲</div>
+					<div class="row-group">
+						<div class="row">
+							-0.500s <input type="range" min="-0.5" max="0.5" step="0.01" value="0" class="settings" id="offset" data-storable> 0.500s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
+					<div class="row-group">
+						<div class="row">
+							50% <input type="range" min="50" max="150" step="10" value="100" class="settings" id="note_size" data-storable> 150% <label class="range-value" data-value="note_size" data-format="_%"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="COMBO_POSITION">連擊顯示位置</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="combo_pos" data-storable>
+								<option value="bottom-center" data-translate="BOTTOM_CENTER">正下方</option>
+								<option value="top-center" data-translate="TOP_CENTER" selected>正上方</option>
+								<option value="top-right" data-translate="TOP_RIGHT">右上角</option>
+								<option value="none" data-translate="HIDDEN">隱藏</option>
+							</select>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="JUDGE_POSITION">判定顯示位置</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="judge_pos" data-storable>
+								<option value="bottom" data-translate="BOTTOM">下方</option>
+								<option value="center" data-translate="CENTER" selected>正中</option>
+								<option value="top" data-translate="TOP">上方</option>
+								<option value="none" data-translate="HIDDEN">隱藏</option>
+							</select>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="FAST_SLOW">FAST/SLOW顯示</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="fast_slow" data-storable>
+								<option value="1" data-translate="SHOW">顯示</option>
+								<option value="0" data-translate="HIDDEN">隱藏</option>
+							</select>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="PLAY_MODE">遊玩模式</div>
+					<div class="row-group">
+						<div class="row">
+							<button id="playmode" data-translate="DISABLED">停用</button>
+						</div>
+					</div>
+					<div class="header" data-translate="UNIT_SETTINGS">隊伍設定</div>
+					<div class="subtitle" data-translate="TOTAL_STRENGTH">綜合值</div>
+					<div class="row-group">
+						<div class="row">
+							10,000 <input type="range" min="10000" max="1500000" step="10000" value="720000" class="settings" id="total_str" data-storable> 1,500,000 <label class="range-value" data-value="total_str" data-format="_" data-separator=","></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="LIVE_SKILLS">演出技能</div>
+					<div class="row-group">
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[1]"></span>
+							<select id="lsk1_length" data-storable>
+								<option value="5" data-translate="IN_SECONDS" data-replaces="[5]"></option>
+								<option value="8" data-translate="IN_SECONDS" data-replaces="[8]"></option>
+								<option value="12" data-translate="IN_SECONDS" data-replaces="[12]"></option>
+							</select>
+							+1% <input type="range" min="1" max="80" step="1" value="40" class="settings" id="lsk1_effect" data-storable> +80% <label class="range-value" data-value="lsk1_effect" data-format="+_%"></label>
+						</div>
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[2]"></span>
+							<select id="lsk3_length" data-storable>
+								<option value="5" data-translate="IN_SECONDS" data-replaces="[5]"></option>
+								<option value="8" data-translate="IN_SECONDS" data-replaces="[8]"></option>
+								<option value="12" data-translate="IN_SECONDS" data-replaces="[12]"></option>
+							</select>
+							+1% <input type="range" min="1" max="80" step="1" value="40" class="settings" id="lsk3_effect" data-storable> +80% <label class="range-value" data-value="lsk3_effect" data-format="+_%"></label>
+						</div>
+						<div class="row">
+							<span data-translate="CENTER_POSITION" class="label-1"></span>
+							<select id="lsk4_length" data-storable>
+								<option value="5" data-translate="IN_SECONDS" data-replaces="[5]"></option>
+								<option value="8" data-translate="IN_SECONDS" data-replaces="[8]"></option>
+								<option value="12" data-translate="IN_SECONDS" data-replaces="[12]"></option>
+							</select>
+							+1% <input type="range" min="1" max="80" step="1" value="40" class="settings" id="lsk4_effect" data-storable> +80% <label class="range-value" data-value="lsk4_effect" data-format="+_%"></label>
+						</div>
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[4]"></span>
+							<select id="lsk2_length" data-storable>
+								<option value="5" data-translate="IN_SECONDS" data-replaces="[5]"></option>
+								<option value="8" data-translate="IN_SECONDS" data-replaces="[8]"></option>
+								<option value="12" data-translate="IN_SECONDS" data-replaces="[12]"></option>
+							</select>
+							+1% <input type="range" min="1" max="80" step="1" value="40" class="settings" id="lsk2_effect" data-storable> +80% <label class="range-value" data-value="lsk2_effect" data-format="+_%"></label>
+						</div>
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[5]"></span>
+							<select id="lsk0_length" data-storable>
+								<option value="5" data-translate="IN_SECONDS" data-replaces="[5]"></option>
+								<option value="8" data-translate="IN_SECONDS" data-replaces="[8]"></option>
+								<option value="12" data-translate="IN_SECONDS" data-replaces="[12]"></option>
+							</select>
+							+1% <input type="range" min="1" max="80" step="1" value="40" class="settings" id="lsk0_effect" data-storable> +80% <label class="range-value" data-value="lsk0_effect" data-format="+_%"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="SUPPORT_SKILLS">支援技能</div>
+					<div class="row-group">
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[1]"></span>
+							<select id="ssk0" data-storable>
+								<option value="V1">VOLTAGE Lv.1</option>
+								<option value="V2">VOLTAGE Lv.2</option>
+								<option value="V3">VOLTAGE Lv.3</option>
+								<option value="V4">VOLTAGE Lv.4</option>
+								<option value="V5">VOLTAGE Lv.5</option>
+								<option value="E1">ENSEMBLE Lv.1</option>
+								<option value="E2">ENSEMBLE Lv.2</option>
+								<option value="E3">ENSEMBLE Lv.3</option>
+								<option value="E4">ENSEMBLE Lv.4</option>
+								<option value="E5">ENSEMBLE Lv.5</option>
+								<option value="P1">PERFECT Lv.1</option>
+								<option value="P2">PERFECT Lv.2</option>
+								<option value="P3">PERFECT Lv.3</option>
+								<option value="P4">PERFECT Lv.4</option>
+								<option value="P5">PERFECT Lv.5</option>
+								<option value="C1">COMBO Lv.1</option>
+								<option value="C2">COMBO Lv.2</option>
+								<option value="C3">COMBO Lv.3</option>
+								<option value="C4">COMBO Lv.4</option>
+								<option value="C5">COMBO Lv.5</option>
+							</select>
+						</div>
+						<div class="row">
+							<span data-translate="NTH_POSITION" class="label-1" data-replaces="[2]"></span>
+							<select id="ssk1" data-storable>
+								<option value="V1">VOLTAGE Lv.1</option>
+								<option value="V2">VOLTAGE Lv.2</option>
+								<option value="V3">VOLTAGE Lv.3</option>
+								<option value="V4">VOLTAGE Lv.4</option>
+								<option value="V5">VOLTAGE Lv.5</option>
+								<option value="E1">ENSEMBLE Lv.1</option>
+								<option value="E2">ENSEMBLE Lv.2</option>
+								<option value="E3">ENSEMBLE Lv.3</option>
+								<option value="E4">ENSEMBLE Lv.4</option>
+								<option value="E5">ENSEMBLE Lv.5</option>
+								<option value="P1">PERFECT Lv.1</option>
+								<option value="P2">PERFECT Lv.2</option>
+								<option value="P3">PERFECT Lv.3</option>
+								<option value="P4">PERFECT Lv.4</option>
+								<option value="P5">PERFECT Lv.5</option>
+								<option value="C1">COMBO Lv.1</option>
+								<option value="C2">COMBO Lv.2</option>
+								<option value="C3">COMBO Lv.3</option>
+								<option value="C4">COMBO Lv.4</option>
+								<option value="C5">COMBO Lv.5</option>
+							</select>
+						</div>
+					</div>
+					<div class="header" data-translate="LANGUAGE">語言</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="lang" data-storable>
+								<option value="zh-Hant">繁體中文</option>
+								<option value="zh-Hans">简体中文</option>
+								<option value="en">English</option>
+								<option value="ja">日本語</option>
+							</select>
+						</div>
+					</div>
+					<div class="header" data-translate="CHART_SETTINGS">譜面設定</div>
+					<div class="subtitle" data-translate="CHART_DIFFICULTY">譜面難度</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="chart_diff" data-storable>
+								<option value="0">Easy</option>
+								<option value="1">Normal</option>
+								<option value="2">Hard</option>
+								<option value="3" selected>Expert</option>
+								<option value="4" selected>Special</option>
+							</select>
+							Lv. 1 <input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable> Lv. 30+ <label class="range-value" data-value="chart_lvl" data-format="Lv. _+"></label>
+						</div>
+					</div>
+					<div class="subtitle" data-translate="CHART_CONTENT">譜面內容</div>
+					<textarea id="chart" rows="10" data-storable></textarea>
+					<div id="chart_show" class="code-area" tabindex="0"></div>
+				</div>
+			</div>
+			<button id="close_menu" data-translate="CLOSE_N_PLAY">關閉並播放</button>
+		</div>
+	</body>
+	<script src="js/jquery.min.js"></script>
+	<script src="js/global.js"></script>
+	<script src="js/VideoSource.js?v=3"></script>
+	<script src="js/official_chart.js?v=3"></script>
+	<script src="https://www.youtube.com/iframe_api"></script>
+	<script src="js/esm.js?v=7" defer></script>
+	<script src="js/lobby.js?v=7" defer></script>
+</html>

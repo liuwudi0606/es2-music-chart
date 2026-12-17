@@ -1,0 +1,58 @@
+{
+  "parse": "carved",
+  "source_file": "f4ec717201af5d11f08d873a4b89a3ca.bin",
+  "Id": 145,
+  "SongId": 14,
+  "DifficultyType": 5,
+  "Level": 30,
+  "LaneCount": 9,
+  "Notes": [
+    {
+      "Id": 1,
+      "Type": 1,
+      "Time": 960,
+      "Lane": 5,
+      "FlickDirection": 0,
+      "ParentId": 0,
+      "group_id": 0,
+      "volume": 100
+    },
+    {
+      "Id": 393,
+      "Type": 1,
+      "Time": 27360,
+      "Lane": 7,
+      "FlickDirection": 0,
+      "ParentId": 53,
+      "group_id": 0,
+      "volume": 100
+    },
+    {
+      "Id": 624,
+      "Type": 1,
+      "Time": 42300,
+      "Lane": 5,
+      "FlickDirection": 0,
+      "ParentId": 0,
+      "group_id": 0,
+      "volume": 100
+    },
+    {
+      "Id": 778,
+      "Type": 1,
+      "Time": 51360,
+      "Lane": 15,
+      "FlickDirection": 0,
+      "ParentId": 0,
+      "group_id": 0,
+      "volume": 100
+    }
+  ],
+  "SpeedChanges": [
+    {
+      "began_at": 0,
+      "speed": 100,
+      "group_id": 0
+    }
+  ]
+}
