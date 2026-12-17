@@ -1652,10 +1652,11 @@ function mainLoop(t1) {
 					let mRaw = multiplier(trackTime[note.group] - t);
 					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
-					// 判定端保持原粗细；只缩小圆心端（尾部），对照官服红圈
+					// 判定端保持原粗细；圆心端（尾部）更细、曲率更大（对照官服红圈）
 					let rPad = 56 * noteSize * (perf ? 0.85 : 1);
 					let tipT = Math.max(0, Math.min(1, (m - 1 / 3) / (2 / 3)));
-					let tipScale = 0.26 + 0.74 * Math.pow(tipT, 0.9);
+					// 高次幂：大部分路段保持细，靠近判定线才快速加粗
+					let tipScale = 0.12 + 0.88 * Math.pow(tipT, 2.2);
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
 						r = rPad * tipScale,
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
