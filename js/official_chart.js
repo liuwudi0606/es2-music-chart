@@ -1,7 +1,7 @@
 /**
- * Official BOYS2 Chart JSON → esm text (for local esm.js Live).
- * Time: official integer → seconds (/1000, ms).
- * Lane: LaneCount 15 arc uses odd indices; center lane → esm pos 0.
+ * Official BOYS2 Chart JSON helpers for Live + editor.
+ * Time: official integer milliseconds → seconds (/1000).
+ * Lane: LaneCount 15 arc uses odd indices; center → pos 0.
  */
 (function (global) {
 	const DIFF_NAME = {
@@ -12,6 +12,7 @@
 		5: "SPECIAL",
 		10: "NORMAL"
 	};
+	const DIFF_INDEX = { EASY: 0, NORMAL: 1, HARD: 2, EXPERT: 3, SPECIAL: 4 };
 
 	function isOfficialChartObject(obj) {
 		return obj && Array.isArray(obj.Notes) && (obj.LaneCount != null || obj.SongId != null || obj.chartId != null);
@@ -27,29 +28,31 @@
 		return Math.floor(n / 2);
 	}
 
+	function usesArcLanes(laneCount) {
+		return (+laneCount || 15) >= 15;
+	}
+
 	function toPos(lane, laneCount) {
 		const c = centerLane(laneCount);
+		if (!usesArcLanes(laneCount)) {
+			return Math.round((+lane - c) * 4) / 4;
+		}
 		const raw = (+lane - c) / 2;
-		// keep .5 if present; otherwise trim trailing .0 in emitter
 		return Math.round(raw * 4) / 4;
 	}
 
-	function formatPos(pos) {
-		if (Number.isInteger(pos)) return String(pos);
-		return String(pos);
-	}
-
-	function formatSec(ms) {
-		const s = Math.round((+ms) / 1000 * 1000) / 1000;
-		let t = s.toFixed(3);
-		if (t.indexOf(".") >= 0) t = t.replace(/0+$/, "").replace(/\.$/, "");
-		return t || "0";
+	function fromPos(pos, laneCount) {
+		const c = centerLane(laneCount);
+		if (!usesArcLanes(laneCount)) return Math.round(c + (+pos));
+		return Math.round(c + (+pos) * 2);
 	}
 
 	function inferLanes(notes, laneCount) {
-		const c = centerLane(laneCount);
+		const lc = +laneCount || 15;
+		if (lc <= 9) return lc === 9 ? 9 : 7;
+		const c = centerLane(lc);
 		let maxAbs = 0;
-		for (const n of notes) {
+		for (const n of notes || []) {
 			maxAbs = Math.max(maxAbs, Math.abs((n.Lane - c) / 2));
 		}
 		if (maxAbs <= 3) return 7;
@@ -57,14 +60,291 @@
 		return 11;
 	}
 
-	function flickLetter(type, flickDir) {
-		// FlickDirection: 0 None, 1 LeftUp, 2 RightDown
-		if (type === 8) {
-			return flickDir === 2 ? "D" : "U";
-		}
-		return flickDir === 2 ? "R" : "L";
+	function msToSec(ms) {
+		return Math.round((+ms) / 1000 * 1000) / 1000;
 	}
 
+	function secToMs(sec) {
+		return Math.round((+sec) * 1000);
+	}
+
+	/**
+	 * Build engine-ready chart state (same shape as esm.js readChart output fields).
+	 */
+	function toPlayerState(chart) {
+		if (!isOfficialChartObject(chart)) throw new Error("不是官方 Chart JSON（需要 Notes 数组）");
+		const laneCount = +chart.LaneCount || 15;
+		const notesIn = chart.Notes.slice().sort((a, b) => a.Id - b.Id || a.Time - b.Time);
+		const playLanes = inferLanes(notesIn, laneCount);
+		const diffType = +chart.DifficultyType || 1;
+		const diff =
+			(chart.Difficulty && String(chart.Difficulty).toUpperCase()) ||
+			DIFF_NAME[diffType] ||
+			"EASY";
+		const level = +chart.Level || 1;
+
+		const children = new Map();
+		for (const n of notesIn) {
+			if (n.ParentId) {
+				if (!children.has(n.ParentId)) children.set(n.ParentId, []);
+				children.get(n.ParentId).push(n);
+			}
+		}
+		for (const arr of children.values()) {
+			arr.sort((a, b) => a.Time - b.Time || a.Id - b.Id);
+		}
+
+		const notes = [];
+		let ensembleStart = -1;
+		let ensembleNote = -1;
+		let ensembleEnd = -1;
+		let totalCombo = 0;
+		let totalCount = 0;
+		let totalSkills = 0;
+		let totalEnsemble = 0;
+		let hasEnsembleNote = false;
+		let lastTime = 0;
+
+		function pushNote(partial) {
+			const note = Object.assign(
+				{
+					headTime: partial.time,
+					isHoldHead: false,
+					follows: null,
+					followPath: [],
+					group: 0,
+					addEnsemble: false,
+					processed: false,
+					simul: null,
+					simulHint: null,
+					flickClear: -9999,
+					scrollTime: partial.time,
+					headScrollTime: partial.headTime != null ? partial.headTime : partial.time
+				},
+				partial
+			);
+			notes.push(note);
+			totalCombo++;
+			totalCount += note.type === 3 ? 10 : note.type === 2 ? 0.5 : 1;
+			if (note.isSkill) totalSkills++;
+			lastTime = Math.max(lastTime, note.time);
+			return note;
+		}
+
+		const emittedChild = new Set();
+
+		for (const n of notesIn) {
+			if (emittedChild.has(n.Id)) continue;
+			if (n.ParentId && +n.Type === 2) continue;
+
+			const typ = +n.Type;
+			const time = msToSec(n.Time);
+			const pos = toPos(n.Lane, laneCount);
+			const flickDir = +n.FlickDirection === 2 ? 1 : +n.FlickDirection === 1 ? -1 : 0;
+
+			if (typ === 5) {
+				const t = time;
+				ensembleStart = Math.max(0, t - 8);
+				ensembleNote = t;
+				ensembleEnd = t + 0.5;
+				hasEnsembleNote = true;
+				pushNote({
+					time: t,
+					headTime: t,
+					type: 3,
+					pos: 0,
+					isSkill: false,
+					isUDFlick: 0,
+					flickDir: 0
+				});
+				continue;
+			}
+
+			const kids = children.get(n.Id) || [];
+			const isLong = typ === 4 || kids.length > 0;
+
+			if (isLong) {
+				const head = pushNote({
+					time,
+					headTime: time,
+					type: 0,
+					pos,
+					isSkill: typ === 6,
+					isHoldHead: true,
+					isUDFlick: 0,
+					flickDir: 0
+				});
+				let follow = [[time, pos]];
+				for (const k of kids) {
+					emittedChild.add(k.Id);
+					const kt = +k.Type;
+					const kTime = msToSec(k.Time);
+					const kPos = toPos(k.Lane, laneCount);
+					const isFlick = kt === 3 || kt === 8;
+					const kFlick = +k.FlickDirection === 2 ? 1 : +k.FlickDirection === 1 ? -1 : 0;
+
+					const followEnd = follow[follow.length - 1];
+					if (followEnd[1] === kPos) follow.push([kTime, kPos]);
+					else {
+						const count = Math.abs(kPos - followEnd[1]) * 4;
+						for (let i = 1, p = followEnd[1]; i <= count; i++) {
+							follow.push([
+								followEnd[0] + ((kTime - followEnd[0]) * i) / count,
+								(p += kPos < followEnd[1] ? -0.25 : 0.25)
+							]);
+						}
+					}
+
+					const child = pushNote({
+						time: kTime,
+						headTime: time,
+						type: isFlick ? 2 : 1,
+						pos: kPos,
+						isSkill: false,
+						isHoldHead: false,
+						follows: head,
+						followPath: follow.slice(),
+						flickDir: isFlick ? kFlick : 0,
+						isUDFlick: kt === 8 ? 1 : 0
+					});
+					child.headScrollTime = time;
+					follow = [[kTime, kPos]];
+				}
+				continue;
+			}
+
+			const isFlick = typ === 3 || typ === 8;
+			pushNote({
+				time,
+				headTime: time,
+				type: isFlick ? 2 : 0,
+				pos,
+				isSkill: typ === 6,
+				isUDFlick: typ === 8 ? 1 : 0,
+				flickDir: isFlick ? flickDir : 0
+			});
+		}
+
+		if (!notes.length) throw new Error("Empty chart");
+
+		// simul links
+		notes.sort((a, b) => a.time - b.time || a.group - b.group);
+		let lastTimeslot = -9999;
+		let nowTimeslot = -9999;
+		for (let i = 0; i < notes.length; i++) {
+			if (nowTimeslot !== notes[i].time) {
+				lastTimeslot = nowTimeslot;
+				nowTimeslot = notes[i].time;
+			}
+			if (notes[i].type === 2) notes[i].flickClear = lastTimeslot;
+			if (
+				i > 0 &&
+				notes[i].time === notes[i - 1].time &&
+				notes[i].type !== 1 &&
+				notes[i - 1].type !== 1 &&
+				notes[i].group === notes[i - 1].group
+			) {
+				if (!notes[i - 1].simul) notes[i - 1].simul = [notes[i - 1], notes[i]];
+				else notes[i - 1].simul.push(notes[i]);
+				notes[i].simul = notes[i - 1].simul;
+			}
+		}
+
+		if (hasEnsembleNote) {
+			for (const note of notes) {
+				if (note.time >= ensembleNote && note.time < ensembleEnd && note.type !== 3)
+					continue;
+				if (note.time >= ensembleStart && note.time < ensembleNote) {
+					note.addEnsemble = true;
+					totalEnsemble += [1, 0.5, 1, 0][note.type] || 0;
+				}
+			}
+		}
+
+		notes.sort((a, b) => a.headScrollTime - b.headScrollTime);
+
+		return {
+			notes,
+			tracks: { "0": [] },
+			numLanes: playLanes,
+			stopTime: Math.ceil(lastTime + 4),
+			ensembleStart,
+			ensembleNote,
+			ensembleEnd,
+			totalCombo,
+			totalCount,
+			totalSkills,
+			totalEnsemble,
+			hasEnsembleNote,
+			diff,
+			diffIndex: DIFF_INDEX[diff] != null ? DIFF_INDEX[diff] : 0,
+			level,
+			laneCount
+		};
+	}
+
+	function emptyChart(opts) {
+		opts = opts || {};
+		return {
+			SongId: opts.SongId || 0,
+			chartId: opts.chartId || 0,
+			DifficultyType: opts.DifficultyType || 1,
+			Difficulty: opts.Difficulty || "Easy",
+			Level: opts.Level || 1,
+			LaneCount: opts.LaneCount || 15,
+			Notes: [],
+			SpeedChanges: []
+		};
+	}
+
+	function validateOfficial(chart) {
+		const errors = [];
+		if (!isOfficialChartObject(chart)) {
+			errors.push("缺少 Notes 或 LaneCount");
+			return { ok: false, errors, noteCount: 0, skillCount: 0 };
+		}
+		const notes = chart.Notes || [];
+		if (!notes.length) errors.push("Notes 为空");
+		const skills = notes.filter((n) => +n.Type === 6).length;
+		if (skills > 5) errors.push("技能键不能超过 5 个（当前 " + skills + "）");
+		const ids = new Set();
+		for (const n of notes) {
+			if (ids.has(n.Id)) errors.push("重复 Id: " + n.Id);
+			ids.add(n.Id);
+			if (n.ParentId && !notes.some((x) => x.Id === n.ParentId) && +n.ParentId !== 0)
+				errors.push("ParentId 无效: " + n.Id + " → " + n.ParentId);
+		}
+		return { ok: errors.length === 0, errors, noteCount: notes.length, skillCount: skills };
+	}
+
+	function parseOfficialText(text) {
+		const obj = JSON.parse(text);
+		if (!isOfficialChartObject(obj)) throw new Error("JSON 缺少 Notes");
+		return obj;
+	}
+
+	async function fetchOfficialChart(path) {
+		const res = await fetch(encodeURI(path));
+		if (!res.ok) throw new Error("无法读取谱面: " + path);
+		const text = await res.text();
+		return parseOfficialText(text);
+	}
+
+	// --- legacy esm bridge (kept only for debugging; Live uses toPlayerState) ---
+	function formatPos(pos) {
+		if (Number.isInteger(pos)) return String(pos);
+		return String(pos);
+	}
+	function formatSec(ms) {
+		const s = msToSec(ms);
+		let t = s.toFixed(3);
+		if (t.indexOf(".") >= 0) t = t.replace(/0+$/, "").replace(/\.$/, "");
+		return t || "0";
+	}
+	function flickLetter(type, flickDir) {
+		if (type === 8) return flickDir === 2 ? "D" : "U";
+		return flickDir === 2 ? "R" : "L";
+	}
 	function noteToken(type, pos, flickDir) {
 		const p = formatPos(pos);
 		switch (+type) {
@@ -77,7 +357,6 @@
 			case 8:
 				return "@" + flickLetter(8, flickDir) + p;
 			case 100:
-				return "@O" + p; // bomb → tap placeholder
 			case 1:
 			case 4:
 			case 7:
@@ -85,25 +364,14 @@
 				return "@O" + p;
 		}
 	}
-
-	/**
-	 * @param {object} chart official JSON
-	 * @returns {string} esm chart text
-	 */
 	function toEsmText(chart) {
-		if (!isOfficialChartObject(chart)) {
-			throw new Error("不是官方 Chart JSON（需要 Notes 数组）");
-		}
-		const notes = chart.Notes.slice().sort((a, b) => a.Id - b.Id || a.Time - b.Time);
+		const stateAware = toPlayerState(chart);
+		const lines = [];
+		lines.push(`${stateAware.diff}_LEVEL_${stateAware.level}`);
+		lines.push(`lane=${stateAware.numLanes}`);
+		lines.push(`1#0.000:4:120`);
 		const laneCount = +chart.LaneCount || 15;
-		const numLanes = inferLanes(notes, laneCount);
-		const diffType = +chart.DifficultyType || 1;
-		const diff =
-			(chart.Difficulty && String(chart.Difficulty).toUpperCase()) ||
-			DIFF_NAME[diffType] ||
-			"EASY";
-		const level = +chart.Level || 1;
-
+		const notes = chart.Notes.slice().sort((a, b) => a.Id - b.Id || a.Time - b.Time);
 		const children = new Map();
 		for (const n of notes) {
 			if (n.ParentId) {
@@ -111,47 +379,29 @@
 				children.get(n.ParentId).push(n);
 			}
 		}
-		for (const arr of children.values()) {
-			arr.sort((a, b) => a.Time - b.Time || a.Id - b.Id);
-		}
-
-		const ens = notes.filter((n) => +n.Type === 5);
-		const lines = [];
-		lines.push(`${diff}_LEVEL_${level}`);
-		lines.push(`lane=${numLanes}`);
-		lines.push(`1#0.000:4:120`);
-
+		for (const arr of children.values()) arr.sort((a, b) => a.Time - b.Time || a.Id - b.Id);
 		const emittedChild = new Set();
 		let lastTime = 0;
-
 		function emitAbsolute(ms, token, asFollow) {
-			const sec = formatSec(ms);
 			lastTime = +ms;
-			if (asFollow) lines.push(`=${sec}${token}`);
-			else lines.push(`${sec}${token}`);
+			if (asFollow) lines.push(`=${formatSec(ms)}${token}`);
+			else lines.push(`${formatSec(ms)}${token}`);
 		}
-
 		for (const n of notes) {
 			if (emittedChild.has(n.Id)) continue;
-			if (n.ParentId && +n.Type === 2) continue; // emitted with parent hold chain
-
+			if (n.ParentId && +n.Type === 2) continue;
 			const pos = toPos(n.Lane, laneCount);
 			const typ = +n.Type;
-
 			if (typ === 5) {
 				const t = +n.Time;
-				// ? 需早于集合键，且中间要有音符，否则 totalEnsemble=0 会算出 Infinity
-				const lead = Math.max(0, t - 8000);
-				lines.push(`${formatSec(lead)}?`);
+				lines.push(`${formatSec(Math.max(0, t - 8000))}?`);
 				emitAbsolute(t, "!");
 				lines.push(`${formatSec(t + 500)}~`);
 				continue;
 			}
-
 			if (typ === 4 || children.has(n.Id)) {
 				emitAbsolute(n.Time, noteToken(typ === 4 ? 4 : 1, pos, n.FlickDirection), false);
-				const kids = children.get(n.Id) || [];
-				for (const k of kids) {
+				for (const k of children.get(n.Id) || []) {
 					emittedChild.add(k.Id);
 					const kp = toPos(k.Lane, laneCount);
 					const kt = +k.Type;
@@ -163,19 +413,10 @@
 				}
 				continue;
 			}
-
 			emitAbsolute(n.Time, noteToken(typ, pos, n.FlickDirection), false);
 		}
-
-		const stopSec = Math.ceil(lastTime / 1000 + 4);
-		lines.push(`stop=${stopSec}`);
+		lines.push(`stop=${Math.ceil(lastTime / 1000 + 4)}`);
 		return lines.join("\n") + "\n";
-	}
-
-	function parseOfficialText(text) {
-		const obj = JSON.parse(text);
-		if (!isOfficialChartObject(obj)) throw new Error("JSON 缺少 Notes");
-		return obj;
 	}
 
 	async function fetchOfficialOrText(path) {
@@ -183,7 +424,8 @@
 		if (!res.ok) throw new Error("无法读取谱面: " + path);
 		const text = await res.text();
 		if (path.toLowerCase().endsWith(".json") || looksLikeOfficialJsonText(text)) {
-			return { kind: "official", text: toEsmText(parseOfficialText(text)), raw: text };
+			const obj = parseOfficialText(text);
+			return { kind: "official", chart: obj, text: toEsmText(obj), raw: text };
 		}
 		return { kind: "esm", text, raw: text };
 	}
@@ -192,9 +434,18 @@
 		isOfficialChartObject,
 		looksLikeOfficialJsonText,
 		toEsmText,
+		toPlayerState,
 		parseOfficialText,
+		fetchOfficialChart,
 		fetchOfficialOrText,
 		toPos,
-		inferLanes
+		fromPos,
+		inferLanes,
+		msToSec,
+		secToMs,
+		emptyChart,
+		validateOfficial,
+		DIFF_NAME,
+		DIFF_INDEX
 	};
 })(window);

@@ -244,7 +244,12 @@ let volSP = 0, ensSP = 0, vol = 0.2;
 let skills = [];
 let asTimeout = null;
 let ensemble = -Infinity;
-let offset = 0, hiSpeed = 1, numLanes = 0, noteSize = 1;
+let offset = 0, songChartOffset = 0, hiSpeed = 1, numLanes = 0, noteSize = 1;
+
+/** 曲目级偏移（秒）：nowTime = audioTime + offset + songChartOffset */
+window.setSongChartOffset = function (sec) {
+	songChartOffset = +sec || 0;
+};
 let stopTime = 0;
 let fps = Array(50).fill(0), fpsCursor = 0;
 let comboSP1 = 0, comboSP2 = 0, comboSP1Lv = 0, comboSP2Lv = 0, perfectSP = 0;
@@ -455,7 +460,7 @@ function multiplier(x) {
 
 function mainLoop(t1) {	
 	t1 ||= performance.now();
-	let nowTime = VideoSource.player.getCurrentTime() + offset;
+	let nowTime = VideoSource.player.getCurrentTime() + offset + songChartOffset;
 
 	let trackTime = {};
 	for (let trackID in tracks) {
@@ -744,7 +749,7 @@ function mainLoop(t1) {
 		holdSE.each(function() {this.pause();});
 
     let renderTime = performance.now() - t1;
-    if (stopTime > nowTime - offset) {
+    if (stopTime > nowTime - offset - songChartOffset) {
         //asTimeout = requestAnimationFrame(mainLoop);
         asTimeout = setTimeout(mainLoop, renderTime < 940 / 60 ? 1000 / 60 - renderTime : 1);
 
@@ -772,12 +777,37 @@ function stopLoop(manual) {
 	}
 }
 
+function applyPlayerState(state) {
+	notes = state.notes;
+	tracks = state.tracks || { "0": [] };
+	stopTime = state.stopTime;
+	ensembleStart = state.ensembleStart;
+	ensembleNote = state.ensembleNote;
+	ensembleEnd = state.ensembleEnd;
+	totalCombo = state.totalCombo;
+	totalCount = state.totalCount;
+	totalSkills = state.totalSkills;
+	totalEnsemble = state.totalEnsemble;
+	hasEnsembleNote = state.hasEnsembleNote;
+	loadJudgmentLine((numLanes = state.numLanes));
+	if (state.diffIndex != null) chartDiffSelect.val(state.diffIndex);
+	if (state.level != null) $("#chart_lvl").val(state.level).trigger("input");
+}
+
 function readChart() {
 	noteContainer.empty();
 	simulHints.empty();
 	holdSegments.empty();
 	touches = {};
 	flickDir = {};
+
+	// 官方 JSON 直载（大厅 / 编辑器试玩）；可重复 readChart
+	if (window.__activeOfficialChart && window.OfficialChart) {
+		bpmTimings = {};
+		applyPlayerState(window.OfficialChart.toPlayerState(window.__activeOfficialChart));
+		console.log("official notes", notes.length, "lanes", numLanes);
+		return;
+	}
 
 	let file = $("#chart").val().replace(levelRegex, "").replace(videoRegex, "").replace(stopRegex, (_, a) => (stopTime = +a) || "").replace(laneRegex, "");
 	bpmTimings = {};
@@ -1118,6 +1148,15 @@ $("#offset").on("input", function() {
 	offset = +this.value;
 });
 
+$("#offset_reset").on("click", function () {
+	const el = document.getElementById("offset");
+	if (!el) return;
+	el.value = "0";
+	offset = 0;
+	window.localStorage.setItem("offset", "0");
+	$(el).trigger("input");
+});
+
 $("#hi_speed").on("input", function() {
 	hiSpeed = +this.value;
 });
@@ -1232,6 +1271,14 @@ $("#setting_src_type").on("change", function() {
 $("*[data-storable]").each(function() {
 	if (window.localStorage.getItem(this.id))
 		this.value = window.localStorage.getItem(this.id);
+	// 偏移曾仅 ±0.5，旧值可能离谱；超出新范围则归零
+	if (this.id === "offset") {
+		const v = +this.value;
+		if (!Number.isFinite(v) || v < -3 || v > 3) {
+			this.value = "0";
+			window.localStorage.setItem("offset", "0");
+		}
+	}
 }).trigger("input").trigger("change").on("change", function() {
 	window.localStorage.setItem(this.id, this.value);
 });

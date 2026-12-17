@@ -1,8 +1,9 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=10">
-		<link rel="stylesheet" href="css/lobby.css?v=10">
+		<link rel="stylesheet" href="css/main.css?v=11">
+		<link rel="stylesheet" href="css/lobby.css?v=11">
+		<link rel="stylesheet" href="css/chart_editor.css?v=1">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
 	</head>
@@ -13,7 +14,7 @@
 				<div class="lobby-actions">
 					<button type="button" class="ghost" id="btn_open_settings">播放设置</button>
 					<button type="button" class="ghost" id="btn_open_guide">谱面格式</button>
-					<button type="button" class="ghost" id="btn_open_editor">原创谱编辑器</button>
+					<button type="button" class="ghost" id="btn_open_editor">官方谱编辑器</button>
 				</div>
 			</div>
 			<div class="lobby-body">
@@ -42,87 +43,71 @@
 		<div id="editor_panel" class="hidden">
 			<div class="editor-toolbar">
 				<button type="button" class="ghost panel-back-inline" id="btn_editor_back">← 返回</button>
-				<strong>原创谱面编译器</strong>
-				<button type="button" id="btn_editor_check">编译检查</button>
-				<button type="button" id="btn_editor_download" class="ghost">导出 .txt</button>
+				<strong>官方谱面编辑器</strong>
+				<label class="editor-snap-lab">吸附
+					<select id="editor_snap">
+						<option value="60">60ms</option>
+						<option value="120" selected>120ms</option>
+						<option value="240">240ms</option>
+						<option value="480">480ms</option>
+					</select>
+				</label>
+				<span id="editor_meta" class="editor-meta"></span>
+				<button type="button" id="btn_editor_check">检查</button>
+				<button type="button" id="btn_editor_download" class="ghost">导出 JSON</button>
 				<span class="spacer"></span>
 				<button type="button" id="btn_editor_play">保存并试玩</button>
 				<button type="button" id="btn_editor_close" class="ghost">关闭</button>
 			</div>
-			<textarea id="editor_textarea" spellcheck="false"></textarea>
-			<div id="editor_status">在左侧曲库选歌后点「编辑谱面」，或直接写新谱。</div>
+			<div id="editor_tools" class="editor-tools"></div>
+			<div class="editor-body">
+				<div id="editor_grid_wrap"><div id="editor_grid"></div></div>
+				<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
+			</div>
+			<div id="editor_status">在曲库选歌后点「编辑谱面」，或空白网格摆键。</div>
 		</div>
 		<div id="guide_panel" class="hidden">
 			<div class="guide-toolbar">
 				<button type="button" class="ghost panel-back-inline" id="btn_guide_back">← 返回</button>
-				<strong>谱面格式说明</strong>
+				<strong>官方谱面格式</strong>
 				<span class="spacer"></span>
 				<button type="button" id="btn_guide_close" class="ghost">关闭</button>
 			</div>
 			<div class="guide-body">
-				<h1>原创谱面格式</h1>
-				<p class="tip">本地创作用 esm 文本谱（可手写 / 编译 / 试玩）。曲库也可直接挂官方 JSON（Live 内存扒的全键），加载时自动转换。浏览器打开 <code>.md</code> 会空白，请用本页阅读。</p>
+				<h1>官方 Chart / Note</h1>
+				<p class="tip">本工具只使用官服 Music 的 Chart JSON 与 Type A 按键皮。曲库 <code>chart</code> 指向 <code>charts/official_format/*.json</code>；可视化编辑器直接读写同一格式。</p>
 
-				<h2>最小模板</h2>
-				<pre>NORMAL_LEVEL_5
-lane=7
-1#0.000:4:120
-:0_0+0/4@O0
-_1+0/4@O-1
-_2+0/4@O1
-_3+0/4@O0
-stop=32</pre>
-				<p>也可挂 YouTube：<code>v=xxxxxxxxxxx</code>（11 位视频 ID）。</p>
+				<h2>Chart</h2>
+				<pre>{
+  "LaneCount": 15,
+  "DifficultyType": 1,
+  "Level": 8,
+  "Notes": [ /* Note */ ],
+  "SpeedChanges": []
+}</pre>
 
-				<h2>难度行</h2>
-				<p><code>[难度]_LEVEL_[等级]</code></p>
-				<ul>
-					<li>难度：<code>EASY</code> / <code>NORMAL</code> / <code>HARD</code> / <code>EXPERT</code> / <code>SPECIAL</code></li>
-					<li>等级：1–31，可加 <code>+</code>（如 <code>28+</code> = 28.5）</li>
-					<li>Easy/Normal 默认 7 键；Hard 及以上默认 9 键（可用 <code>lane=7</code> 强制）</li>
-				</ul>
-
-				<h2>BPM 段</h2>
-				<pre>1#0.000:4:120
-2#16.000:4:150</pre>
-
-				<h2>时间写法</h2>
-				<ul>
-					<li>绝对秒：<code>12.450</code></li>
-					<li>小节拍：<code>1:0_0+0/4</code> = 第 1 段、小节 0、拍 0</li>
-					<li>可省略与上一行相同的前缀：<code>_1+0/4</code>、<code>+2/4</code></li>
-				</ul>
-
-				<h2>音符</h2>
-				<p><code>[时间]@[类型][轨道]</code></p>
+				<h2>Note</h2>
 				<table>
-					<thead><tr><th>类型</th><th>含义</th></tr></thead>
+					<thead><tr><th>字段</th><th>说明</th></tr></thead>
 					<tbody>
-						<tr><td><code>O</code></td><td>普通点击</td></tr>
-						<tr><td><code>S</code></td><td>技能键（全谱最多 5 个）</td></tr>
-						<tr><td><code>L</code> / <code>R</code></td><td>左 / 右滑</td></tr>
-						<tr><td><code>U</code> / <code>D</code></td><td>上 / 下滑</td></tr>
+						<tr><td><code>Id</code></td><td>唯一编号</td></tr>
+						<tr><td><code>Type</code></td><td>1 点击 / 3 滑键 / 4 长条头 / 6 技能 / 7 节点 / 8 竖直滑 / 5 集合</td></tr>
+						<tr><td><code>Time</code></td><td>毫秒（整数）</td></tr>
+						<tr><td><code>Lane</code></td><td>轨道；15 键谱常用奇数轨，中心约 7</td></tr>
+						<tr><td><code>FlickDirection</code></td><td>0 无 / 1 左上类 / 2 右下类</td></tr>
+						<tr><td><code>ParentId</code></td><td>长条子点指向头 Id</td></tr>
 					</tbody>
 				</table>
-				<p>轨道：中心为 <code>0</code>，左 <code>-1..-4</code>，右 <code>1..4</code>（可用 <code>.5</code>）</p>
-				<pre>@O0
-@S-3
-@L1.5
-@R4</pre>
-				<p>同拍多押：同一时间写多个 <code>@...</code>。长条：头音符 + <code>=</code> 接续节点。</p>
-				<pre>1:0_0+0/4@O2
-    =+2/4@O4</pre>
-				<p>集合演出：<code>?</code> 开始 → <code>!</code> 集合键 → <code>~</code> 结束。</p>
 
-				<h2>官方 JSON</h2>
-				<p>在 <code>songs/library.json</code> 把 <code>chart</code> 指到 <code>charts/official_format/*.json</code> 即可。字段对齐官方 <code>Note</code>（Id / Type / Time / Lane / ParentId…）。详情见仓库内 <code>官方谱面逻辑参考.md</code>。</p>
+				<h2>延迟校准</h2>
+				<p>播放设置里「谱面延迟」范围 ±3 秒；曲目还可在 <code>library.json</code> 写 <code>chartOffset</code>（秒）作默认叠加。正偏移 = 谱面相对音频更早。</p>
 
 				<h2>工作流</h2>
 				<ol>
-					<li>大厅选歌试玩</li>
-					<li>「原创谱编辑器」改 BPM / 音符</li>
-					<li>「编译检查」→「保存并试玩」</li>
-					<li>导出 <code>.txt</code> 放到 <code>charts/user/</code>，并在曲库登记</li>
+					<li>大厅选歌试玩（官方 JSON 直载）</li>
+					<li>「官方谱编辑器」网格摆键</li>
+					<li>「检查」→「保存并试玩」或「导出 JSON」</li>
+					<li>把 JSON 放到 <code>charts/official_format/</code> 并在曲库登记</li>
 				</ol>
 			</div>
 		</div>
@@ -407,7 +392,11 @@ stop=32</pre>
 					<div class="subtitle" data-translate="OFFSET">谱面延迟</div>
 					<div class="row-group">
 						<div class="row">
-							-0.500s <input type="range" min="-0.5" max="0.5" step="0.01" value="0" class="settings" id="offset" data-storable> 0.500s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
+							-3.000s <input type="range" min="-3" max="3" step="0.01" value="0" class="settings" id="offset" data-storable> 3.000s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
+						</div>
+						<div class="row">
+							<button type="button" id="offset_reset">重置延迟为 0</button>
+							<span style="margin-left:8px;opacity:.75;font-size:12px">曲目还会叠加默认偏移；仍对不齐就在这里微调（正值=谱面更早）</span>
 						</div>
 					</div>
 					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
@@ -585,8 +574,8 @@ stop=32</pre>
 							Lv. 1 <input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable> Lv. 30+ <label class="range-value" data-value="chart_lvl" data-format="Lv. _+"></label>
 						</div>
 					</div>
-					<div class="subtitle" data-translate="CHART_CONTENT">谱面内容</div>
-					<textarea id="chart" rows="10" data-storable></textarea>
+					<div class="subtitle">谱面调试（官方谱自动填充，一般不用改）</div>
+					<textarea id="chart" rows="6"></textarea>
 					<div id="chart_show" class="code-area" tabindex="0"></div>
 				</div>
 			</div>
@@ -595,9 +584,10 @@ stop=32</pre>
 	</body>
 	<script src="js/jquery.min.js"></script>
 	<script src="js/global.js?v=9"></script>
-	<script src="js/VideoSource.js?v=4"></script>
-	<script src="js/official_chart.js?v=3"></script>
+	<script src="js/VideoSource.js?v=5"></script>
+	<script src="js/official_chart.js?v=4"></script>
+	<script src="js/chart_editor.js?v=1"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=11" defer></script>
-	<script src="js/lobby.js?v=11" defer></script>
+	<script src="js/esm.js?v=12" defer></script>
+	<script src="js/lobby.js?v=12" defer></script>
 </html>

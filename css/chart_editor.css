@@ -1,0 +1,177 @@
+#editor_panel {
+  display: flex;
+  flex-direction: column;
+  background: #071018;
+  color: #eef6ff;
+}
+
+#editor_panel.hidden {
+  display: none !important;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(140, 210, 255, 0.2);
+  background: rgba(12, 22, 36, 0.95);
+}
+
+.editor-toolbar .spacer {
+  flex: 1;
+}
+
+.editor-snap-lab {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.editor-meta {
+  font-size: 12px;
+  color: #9db0c7;
+}
+
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(140, 210, 255, 0.12);
+}
+
+.editor-tool {
+  border: 1px solid rgba(140, 210, 255, 0.25);
+  background: rgba(20, 36, 56, 0.9);
+  color: #eef6ff;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.editor-tool.active {
+  border-color: #3fd0c9;
+  background: rgba(63, 208, 201, 0.2);
+}
+
+.editor-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  min-height: 0;
+  gap: 0;
+}
+
+#editor_grid_wrap {
+  overflow: auto;
+  background:
+    linear-gradient(180deg, rgba(63, 208, 201, 0.06), transparent 40%),
+    #0a1524;
+  border-right: 1px solid rgba(140, 210, 255, 0.12);
+}
+
+#editor_grid {
+  position: relative;
+  margin: 8px;
+}
+
+.editor-svg {
+  display: block;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+}
+
+.lane-line {
+  stroke: rgba(180, 230, 255, 0.2);
+  stroke-width: 1;
+}
+
+.beat-line {
+  stroke: rgba(180, 230, 255, 0.08);
+  stroke-width: 1;
+}
+
+.beat-line.major {
+  stroke: rgba(180, 230, 255, 0.22);
+}
+
+.lane-lab {
+  fill: #9db0c7;
+  font-size: 11px;
+}
+
+.hold-link {
+  stroke: rgba(255, 179, 71, 0.65);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.note-dot {
+  fill: #3fd0c9;
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.note-dot.type-3,
+.note-dot.type-8 {
+  fill: #ffb347;
+}
+
+.note-dot.type-6 {
+  fill: #c78bff;
+}
+
+.note-dot.type-4,
+.note-dot.type-7 {
+  fill: #6ef0b0;
+}
+
+.note-dot.type-5 {
+  fill: #ff8f9a;
+}
+
+.note-lab {
+  fill: #071018;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.note-node.selected .note-dot {
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+#editor_json {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: 0;
+  padding: 12px;
+  background: #0b121c;
+  color: #d7e6f7;
+  font: 12px/1.45 Consolas, "Courier New", monospace;
+}
+
+#editor_status {
+  padding: 8px 12px;
+  font-size: 13px;
+  border-top: 1px solid rgba(140, 210, 255, 0.12);
+  white-space: pre-wrap;
+}
+
+#editor_status.ok {
+  color: #6ef0b0;
+}
+
+#editor_status.err {
+  color: #ff8f9a;
+}
+
+@media (max-width: 900px) {
+  .editor-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 240px;
+  }
+}

@@ -1,20 +1,14 @@
 # 偶像梦幻祭2 Music · 网页谱面工具
 
-纯静态网页：别人打开链接即可选歌、调设置、Live 游玩、编辑原创谱，**不用装客户端**。
+纯静态网页：选歌、调设置、Live 游玩、可视化写谱。**只使用官方 Chart JSON + Type A 按键皮**，不再依赖同人 esm 文本。
 
-基于 [S-Asakoto/esmchartplayer](https://github.com/S-Asakoto/esmchartplayer)（判定/计分与官方不同）。
+播放器内核仍参考 [S-Asakoto/esmchartplayer](https://github.com/S-Asakoto/esmchartplayer)（判定窗口/计分与官服不完全相同）。
 
 ## 在线玩（GitHub Pages）
 
-开启 Pages（Deploy from branch → `main` → `/ (root)`）后地址为：
+开启 Pages（Deploy from branch → `main` → `/ (root)`）后：
 
 `https://<你的用户名>.github.io/<仓库名>/`
-
-访客可直接：
-
-- 玩曲库里已带音频 / YouTube 的歌
-- 在「播放设置」里用本机音频、视频或 YouTube 打开只有谱面的歌
-- 使用原创谱编辑器编译与试玩
 
 ## 本地预览
 
@@ -28,15 +22,21 @@ py -3 -m http.server 8788
 
 | 模块 | 说明 |
 |------|------|
-| 选歌大厅 | `songs/library.json` |
-| Live | 音符 / 判定 / 连击 / 分数栏 |
-| 原创谱编辑器 | 文本谱编译、导出、试玩 |
-| 播放设置 | 速度 / 延迟 / 音符大小 / 音源 |
+| 选歌大厅 | `songs/library.json`（`chart` 指向官方 JSON） |
+| Live | 官方 Notes 直载；Type A 贴图 |
+| 官方谱编辑器 | 网格摆键 / 导出 JSON / 试玩 |
+| 播放设置 | 速度 / **延迟 ±3s** / 重置延迟 / 音源 |
+
+## 延迟校准
+
+- 设置里「谱面延迟」：正值 = 谱面相对音频更早
+- 曲目默认偏移：`library.json` 的 `chartOffset`（秒），与滑条叠加
+- 仍对不齐：点「重置延迟为 0」后微调
 
 ## 维护者加歌
 
-1. 音频放进 `songs/`（或填 `youtube`）
-2. 谱面放进 `charts/`
-3. 改 `songs/library.json` 后重新推送
+1. 音频放进 `songs/`
+2. 官方 JSON 放进 `charts/official_format/`
+3. 改 `songs/library.json` 后推送
 
-> 注意：请勿上传你无权分发的商业音频/素材；公开仓库需自行确认版权合规。
+> 请勿上传无权分发的商业音频/素材。

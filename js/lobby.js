@@ -1,11 +1,10 @@
 (function () {
-	const DIFF_ORDER = ["EASY", "NORMAL", "HARD", "EXPERT", "SPECIAL"];
 	const DIFF_INDEX = { EASY: 0, NORMAL: 1, HARD: 2, EXPERT: 3, SPECIAL: 4 };
 
 	let library = { songs: [] };
 	let selectedSong = null;
 	let selectedDiff = null;
-	let customChartText = null;
+	let customOfficialChart = null;
 
 	function $(sel, root) {
 		return (root || document).querySelector(sel);
@@ -42,22 +41,16 @@
 		tip.className = "song-list-tip";
 		tip.innerHTML =
 			"<strong>网页版怎么玩</strong>" +
-			"<p>选歌 → 可选「播放设置」→ 确定 →「关闭并播放」。无带音频的歌可直接玩；只有谱面的歌请在设置里选本地音频/YouTube。编辑器、判定、连击均可在浏览器使用，无需安装。</p>";
+			"<p>选歌 → 可选「播放设置」调速度/延迟 → 确定 →「关闭并播放」。谱面为官方 JSON；写谱用可视化编辑器。</p>";
 		list.appendChild(tip);
 	}
 
 	function selectSong(song) {
 		selectedSong = song;
 		selectedDiff = song.diffs[song.diffs.length - 1];
-		customChartText = null;
+		customOfficialChart = null;
 		renderList();
 		renderDetail();
-	}
-
-	function chartFormatLabel(path) {
-		if (!path) return "未知";
-		if (/\.json$/i.test(path)) return "官方 JSON";
-		return "esm 文本";
 	}
 
 	function sourceLabel(song) {
@@ -77,10 +70,10 @@
 		}
 		const c = selectedSong.credits || {};
 		const chartPath = selectedDiff ? selectedDiff.chart : "";
-		const isOfficial = /\.json$/i.test(chartPath);
 		const diffs = selectedSong.diffs
 			.map((d) => {
-				const active = selectedDiff && selectedDiff.diff === d.diff && selectedDiff.chart === d.chart ? " active" : "";
+				const active =
+					selectedDiff && selectedDiff.diff === d.diff && selectedDiff.chart === d.chart ? " active" : "";
 				return `<button class="diff-btn${active}" data-diff="${d.diff}" data-chart="${d.chart}" data-level="${d.level}">${d.diff} · ${d.level}</button>`;
 			})
 			.join("");
@@ -94,7 +87,7 @@
 			`作词：${c.lyric || "-"}<br>作曲/编曲：${c.compose || "-"}</p>` +
 			`<div class="detail-tags">` +
 			`<span class="level-pill">Lv. ${selectedDiff ? selectedDiff.level : "-"}</span>` +
-			`<span class="tag-pill${isOfficial ? " official" : ""}">${chartFormatLabel(chartPath)}</span>` +
+			`<span class="tag-pill official">官方 JSON</span>` +
 			`<span class="tag-pill">${sourceLabel(selectedSong)}</span>` +
 			`</div>` +
 			`</div></div>` +
@@ -103,10 +96,10 @@
 			`<div class="stat"><span class="k">难度</span><span class="v">${selectedDiff ? selectedDiff.diff : "-"}</span></div>` +
 			`<div class="stat"><span class="k">键数 / 音符</span><span class="v" id="detail_notes">读取中…</span></div>` +
 			`<div class="stat"><span class="k">音源</span><span class="v">${sourceLabel(selectedSong)}</span></div>` +
-			`<div class="stat"><span class="k">谱面格式</span><span class="v">${chartFormatLabel(chartPath)}</span></div>` +
+			`<div class="stat"><span class="k">曲目偏移</span><span class="v">${selectedSong.chartOffset != null ? selectedSong.chartOffset + "s" : "0s"}</span></div>` +
 			`</div>` +
 			`<p class="detail-path">${chartPath || "（未指定谱面）"}</p>` +
-			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：可先「播放设置」→ 选难度 → 确定 → 设置页调速度/延迟 → 关闭并播放。也可「编辑谱面」。</p>` +
+			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：可先「播放设置」→ 选难度 → 确定 → 设置里调速度/延迟 → 关闭并播放。</p>` +
 			`<div class="detail-actions">` +
 			`<button type="button" id="btn_edit_chart" class="ghost">编辑谱面</button>` +
 			`<button type="button" id="btn_confirm_play">确定</button>` +
@@ -119,7 +112,7 @@
 					level: +btn.dataset.level,
 					chart: btn.dataset.chart
 				};
-				customChartText = null;
+				customOfficialChart = null;
 				renderDetail();
 			};
 		});
@@ -133,83 +126,40 @@
 		if (!el || !path) return;
 		const token = (fillChartStats._token = (fillChartStats._token || 0) + 1);
 		try {
-			if (/\.json$/i.test(path)) {
-				const res = await fetch(encodeURI(path));
-				if (!res.ok) throw new Error("读取失败");
-				const obj = await res.json();
-				if (token !== fillChartStats._token) return;
-				const n = Array.isArray(obj.Notes) ? obj.Notes.length : 0;
-				const lanes = obj.LaneCount != null ? obj.LaneCount : "?";
-				const maxT = n ? Math.max(...obj.Notes.map((x) => +x.Time || 0)) : 0;
-				const sec = maxT ? (maxT / 1000).toFixed(1) + "s" : "-";
-				const playLanes = window.OfficialChart ? window.OfficialChart.inferLanes(obj.Notes, lanes) : "?";
-				el.textContent = `${playLanes} 键(${lanes}) · ${n} · ${sec}`;
-				return;
-			}
-			const text = await fetchChartText(path);
+			const obj = await window.OfficialChart.fetchOfficialChart(path);
 			if (token !== fillChartStats._token) return;
-			const check = compileCheck(text);
-			const laneM = /lane=(5|7|9|11)/.exec(text);
-			const lane = laneM ? laneM[1] : "默认";
-			el.textContent = `${lane} 键 · 约 ${check.noteCount} 音`;
+			const n = obj.Notes.length;
+			const lanes = obj.LaneCount != null ? obj.LaneCount : "?";
+			const maxT = n ? Math.max(...obj.Notes.map((x) => +x.Time || 0)) : 0;
+			const sec = maxT ? (maxT / 1000).toFixed(1) + "s" : "-";
+			const playLanes = window.OfficialChart.inferLanes(obj.Notes, lanes);
+			el.textContent = `${playLanes} 键(${lanes}) · ${n} · ${sec}`;
 		} catch (e) {
 			if (token !== fillChartStats._token) return;
 			el.textContent = "—";
 		}
 	}
 
-	async function fetchChartText(path) {
-		if (window.OfficialChart && /\.json$/i.test(path)) {
-			const packed = await window.OfficialChart.fetchOfficialOrText(path);
-			return packed.text;
-		}
-		const res = await fetch(encodeURI(path));
-		if (!res.ok) throw new Error("无法读取谱面: " + path);
-		const text = await res.text();
-		if (window.OfficialChart && window.OfficialChart.looksLikeOfficialJsonText(text)) {
-			return window.OfficialChart.toEsmText(window.OfficialChart.parseOfficialText(text));
-		}
-		return text;
-	}
-
 	function openEditorForSelected() {
 		const editor = $("#editor_panel");
-		const ta = $("#editor_textarea");
-		const status = $("#editor_status");
 		hide($("#lobby"));
 		document.body.classList.remove("lobby-open");
 		show(editor);
-		status.className = "";
-		status.textContent = "加载谱面中…";
-		const path = selectedDiff ? selectedDiff.chart : "charts/user/tutorial_template.txt";
-		fetchChartText(path)
-			.then((text) => {
-				ta.value = text;
-				status.className = "ok";
-				const official = /\.json$/i.test(path);
-				status.textContent = official
-					? "已从官方 JSON 转换为可编辑 esm：" + path + "  —  改完可编译/试玩（导出的是 esm 文本）"
-					: "已载入：" + path + "  —  改完点「编译检查」或「保存并试玩」";
+		const path = selectedDiff ? selectedDiff.chart : null;
+		if (!path) {
+			window.ChartEditor.loadChart(
+				window.OfficialChart.emptyChart({ LaneCount: 15, Difficulty: "Easy", Level: 1 })
+			);
+			return;
+		}
+		window.ChartEditor.setStatus("加载谱面中…");
+		window.OfficialChart.fetchOfficialChart(path)
+			.then((obj) => {
+				window.ChartEditor.loadChart(obj);
 			})
 			.catch((e) => {
-				ta.value = "";
-				status.className = "err";
-				status.textContent = String(e.message || e);
+				window.ChartEditor.setStatus(String(e.message || e), false);
 			});
-	}
-
-	function compileCheck(text) {
-		const errors = [];
-		if (!/((EASY)|(NORMAL)|(HARD)|(EXPERT)|(SPECIAL))_LEVEL_/i.test(text))
-			errors.push("缺少难度行，例如 EXPERT_LEVEL_28");
-		if (!/\d+#\d+(\.\d+)?:\d+(\.\d+)?:\d+(\.\d+)?/.test(text))
-			errors.push("缺少 BPM 段，例如 1#0.000:4:120");
-		if (!/@[OSLRUD]?-?\d/.test(text) && !/[!?]/.test(text))
-			errors.push("没有检测到音符（@O/@S/@L/@R 等）");
-		const noteCount = (text.match(/@[OSLRUD]-?\d+(\.\d+)?/gi) || []).length;
-		const skillCount = (text.match(/@S-?\d+/gi) || []).length;
-		if (skillCount > 5) errors.push("技能键不能超过 5 个（当前 " + skillCount + "）");
-		return { ok: errors.length === 0, errors, noteCount, skillCount };
 	}
 
 	function setLiveBackground(song) {
@@ -221,6 +171,11 @@
 			img.onerror = null;
 			img.src = "assets/stage_bg.jpg";
 		};
+	}
+
+	function applySongOffset(song) {
+		const base = song && song.chartOffset != null ? +song.chartOffset : 0;
+		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(base);
 	}
 
 	async function startPlayFlow() {
@@ -237,20 +192,25 @@
 		document.body.classList.remove("lobby-open");
 
 		try {
-			const chartText = customChartText || (await fetchChartText(selectedDiff.chart));
-			const check = compileCheck(chartText);
+			const chartObj =
+				customOfficialChart || (await window.OfficialChart.fetchOfficialChart(selectedDiff.chart));
+			const check = window.OfficialChart.validateOfficial(chartObj);
 			if (!check.ok) throw new Error(check.errors.join("\n"));
 
-			await new Promise((r) => setTimeout(r, 900));
+			await new Promise((r) => setTimeout(r, 500));
 
-			window.jQuery("#chart").val(chartText).trigger("change");
-			window.jQuery("#chart_diff").val(DIFF_INDEX[selectedDiff.diff] ?? 3).trigger("change");
+			window.__activeOfficialChart = chartObj;
+			applySongOffset(selectedSong);
+
+			// 同步难度显示；textarea 仅作调试备份
+			const esmPreview = window.OfficialChart.toEsmText(chartObj);
+			window.jQuery("#chart").val(esmPreview);
+			window.jQuery("#chart_diff").val(DIFF_INDEX[selectedDiff.diff] ?? 0).trigger("change");
 			window.jQuery("#chart_lvl").val(selectedDiff.level).trigger("input");
 
-			await setupAudioSource(selectedSong, chartText);
+			await setupAudioSource(selectedSong);
 
 			hide(loading);
-			// 不再自动开打：先出设置页，调完再点「关闭并播放」
 			window.__lobbyAutoStart = false;
 			window.__lobbySettingsOnly = false;
 			const closeBtn = document.getElementById("close_menu");
@@ -282,7 +242,6 @@
 	}
 
 	function resolveMediaSource(name) {
-		// classic script 顶层 let 不在 window 上，优先词法全局
 		try {
 			if (name === "LocalAudioSource" && typeof LocalAudioSource !== "undefined") return LocalAudioSource;
 			if (name === "LocalVideoSource" && typeof LocalVideoSource !== "undefined") return LocalVideoSource;
@@ -298,7 +257,7 @@
 		window.VideoSource = src;
 	}
 
-	async function setupAudioSource(song, chartText) {
+	async function setupAudioSource(song) {
 		const $ = window.jQuery;
 		document.body.classList.remove("has-video-bg");
 		if (song.sourceType === "local_audio" && song.audio) {
@@ -323,9 +282,7 @@
 			return;
 		}
 		if (song.sourceType === "yt") {
-			let vid = song.youtube;
-			const m = /v=([A-Za-z0-9_-]{11})/.exec(chartText);
-			if (m) vid = m[1];
+			const vid = song.youtube;
 			if (!vid) throw new Error("没有 YouTube 视频 ID");
 			await waitForYouTube(8000);
 			const src = resolveMediaSource("YouTubeVideoSource");
@@ -339,7 +296,6 @@
 			src.loadSource(vid, { silent: true });
 			return;
 		}
-		// chart_only: leave menu for user to attach media
 	}
 
 	function returnToLobby() {
@@ -349,6 +305,8 @@
 		} catch (e) {}
 		window.__lobbySettingsOnly = false;
 		window.__lobbyAutoStart = false;
+		window.__activeOfficialChart = null;
+		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(0);
 		window.jQuery("#menu").hide();
 		document.body.classList.remove("lobby-settings-open");
 		hide($("#guide_panel"));
@@ -363,56 +321,9 @@
 		}
 	}
 
-	function bindEditor() {
-		$("#btn_editor_close").onclick = () => {
-			hide($("#editor_panel"));
-			show($("#lobby"));
-			document.body.classList.add("lobby-open");
-		};
-		$("#btn_editor_back").onclick = () => {
-			hide($("#editor_panel"));
-			show($("#lobby"));
-			document.body.classList.add("lobby-open");
-		};
-		$("#btn_editor_check").onclick = () => {
-			const r = compileCheck($("#editor_textarea").value);
-			const status = $("#editor_status");
-			if (r.ok) {
-				status.className = "ok";
-				status.textContent = `编译通过：约 ${r.noteCount} 个音符，技能键 ${r.skillCount}/5`;
-			} else {
-				status.className = "err";
-				status.textContent = "编译失败：\n" + r.errors.join("；");
-			}
-		};
-		$("#btn_editor_download").onclick = () => {
-			const blob = new Blob([$("#editor_textarea").value], { type: "text/plain;charset=utf-8" });
-			const a = document.createElement("a");
-			a.href = URL.createObjectURL(blob);
-			a.download = (selectedSong ? selectedSong.id : "chart") + ".txt";
-			a.click();
-			URL.revokeObjectURL(a.href);
-		};
-		$("#btn_editor_play").onclick = () => {
-			customChartText = $("#editor_textarea").value;
-			const r = compileCheck(customChartText);
-			if (!r.ok) {
-				$("#editor_status").className = "err";
-				$("#editor_status").textContent = "编译失败：\n" + r.errors.join("；");
-				return;
-			}
-			hide($("#editor_panel"));
-			// infer diff/level from text
-			const m = /((EASY)|(NORMAL)|(HARD)|(EXPERT)|(SPECIAL))_LEVEL_(\d+)(\+)?/i.exec(customChartText);
-			if (m) {
-				selectedDiff = {
-					diff: (m[2] || m[3] || m[4] || m[5] || m[6] || "EXPERT").toUpperCase(),
-					level: +m[7] + (m[8] ? 0.5 : 0),
-					chart: selectedDiff ? selectedDiff.chart : "charts/user/custom.txt"
-				};
-			}
-			startPlayFlow();
-		};
+	function bindChrome() {
+		$("#btn_editor_close").onclick = returnToLobby;
+		$("#btn_editor_back").onclick = returnToLobby;
 		$("#btn_open_editor").onclick = () => {
 			if (!selectedSong) {
 				selectedSong = library.songs[0];
@@ -427,20 +338,11 @@
 			document.body.classList.remove("lobby-open");
 			show($("#guide_panel"));
 		};
-		$("#btn_guide_close").onclick = () => {
-			hide($("#guide_panel"));
-			show($("#lobby"));
-			document.body.classList.add("lobby-open");
-		};
-		$("#btn_guide_back").onclick = () => {
-			hide($("#guide_panel"));
-			show($("#lobby"));
-			document.body.classList.add("lobby-open");
-		};
+		$("#btn_guide_close").onclick = returnToLobby;
+		$("#btn_guide_back").onclick = returnToLobby;
 		$("#btn_open_settings").onclick = () => {
 			window.__lobbySettingsOnly = true;
 			window.__lobbyAutoStart = false;
-			// 保持大厅可见，设置以弹窗叠在主页上
 			document.body.classList.add("lobby-open");
 			document.body.classList.add("lobby-settings-open");
 			show($("#lobby"));
@@ -460,7 +362,20 @@
 
 	document.addEventListener("DOMContentLoaded", function () {
 		document.body.classList.add("lobby-open");
-		bindEditor();
+		bindChrome();
+		window.ChartEditor.init({
+			onPlay(chart) {
+				customOfficialChart = chart;
+				if (!selectedSong) selectedSong = library.songs[0];
+				selectedDiff = {
+					diff: (chart.Difficulty || "EASY").toUpperCase(),
+					level: +chart.Level || 1,
+					chart: selectedDiff ? selectedDiff.chart : "charts/user/custom.json"
+				};
+				hide($("#editor_panel"));
+				startPlayFlow();
+			}
+		});
 		loadLibrary().catch((e) => alert("曲库加载失败：" + e));
 	});
 })();

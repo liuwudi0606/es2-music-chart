@@ -4,13 +4,14 @@
       "id": "huaran_xinxing",
       "title": "焕然新星",
       "titleEn": "Huaran Xinxing",
-      "unit": "官方 Live 内存谱",
+      "unit": "官方 Live 谱",
       "jacket": "assets/jacket_red_garden.png",
       "audio": "songs/huaran_xinxing.mp3",
       "sourceType": "local_audio",
+      "chartOffset": 0,
       "credits": {
         "lyric": "官方谱面 SongId=17",
-        "compose": "官方曲音源（CRI AWB → mp3，约 1:58）"
+        "compose": "官方曲音源（CRI AWB → mp3）"
       },
       "diffs": [
         {
@@ -22,12 +23,13 @@
     },
     {
       "id": "tutorial",
-      "title": "谱面入门练习",
-      "titleEn": "Chart Tutorial",
-      "unit": "原创练习",
+      "title": "官方格式入门",
+      "titleEn": "Official Chart Tutorial",
+      "unit": "练习",
       "jacket": "assets/jacket_red_garden.png",
       "audio": "songs/metronome_120.wav",
       "sourceType": "local_audio",
+      "chartOffset": 0,
       "credits": {
         "lyric": "-",
         "compose": "本地节拍器 120BPM"
@@ -36,47 +38,7 @@
         {
           "diff": "NORMAL",
           "level": 5,
-          "chart": "charts/user/tutorial_template.txt"
-        }
-      ]
-    },
-    {
-      "id": "symphonia",
-      "title": "終わらないシンフォニア",
-      "titleEn": "Owaranai Symphonia",
-      "unit": "示例曲（同人复刻参考）",
-      "jacket": "assets/jacket_red_garden.png",
-      "youtube": "47PVDkCyyeI",
-      "sourceType": "yt",
-      "credits": {
-        "lyric": "参考谱面",
-        "compose": "需要可访问 YouTube"
-      },
-      "diffs": [
-        {
-          "diff": "EXPERT",
-          "level": 28,
-          "chart": "charts/終わらないシンフォニア Expert.txt"
-        }
-      ]
-    },
-    {
-      "id": "miwakugeki",
-      "title": "魅惑劇",
-      "titleEn": "Miwakugeki",
-      "unit": "示例曲（同人复刻参考）",
-      "jacket": "assets/jacket_red_garden.png",
-      "youtube": null,
-      "sourceType": "chart_only",
-      "credits": {
-        "lyric": "参考谱面",
-        "compose": "菜单里自行挂本地音频/YouTube"
-      },
-      "diffs": [
-        {
-          "diff": "EXPERT",
-          "level": 29,
-          "chart": "charts/魅惑劇 Expert.txt"
+          "chart": "charts/official_format/tutorial_official.json"
         }
       ]
     }

@@ -14,7 +14,15 @@ function _local(tag) {
 		},
 		seekTo(time) {
 			try {
-				playerDOM.currentTime = Math.max(0, +time || 0);
+				const t = Math.max(0, +time || 0);
+				playerDOM.currentTime = t;
+				// 部分浏览器 seek 异步，下一帧再钉一次减少起播偏移
+				requestAnimationFrame(function () {
+					try {
+						if (Math.abs((playerDOM.currentTime || 0) - t) > 0.05)
+							playerDOM.currentTime = t;
+					} catch (e2) {}
+				});
 			} catch (e) {}
 		},
 		playVideo() {
