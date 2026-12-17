@@ -198,17 +198,42 @@ function preloadJudgeLineAssets(styleId) {
 	return Promise.all(urls.map(preloadImage));
 }
 
+function judgmentArcSrcName(src) {
+	return String(src || "").split("/").pop();
+}
+
 function setJudgmentArc(ensembleMode) {
 	const img = document.getElementById("judgment_arc_img");
 	const line = document.getElementById("line");
 	const jl = currentJudgeLine();
 	const src = ensembleMode ? jl.arcEstime : jl.arc;
-	if (img) {
-		img.decoding = "async";
-		img.src = src;
-	}
-	applyJudgmentArcLayout(src);
+	const name = judgmentArcSrcName(src);
 	if (line) line.classList.toggle("ensemble", !!ensembleMode);
+	if (!img) {
+		applyJudgmentArcLayout(src);
+		return;
+	}
+	img.decoding = "async";
+	const showing = judgmentArcSrcName(img.currentSrc || img.getAttribute("src") || img.src);
+	// 已是目标图且解码完成：只同步布局，避免演出切换时「先错位再弹回」
+	if (showing === name && img.complete && img.naturalWidth > 0) {
+		applyJudgmentArcLayout(src);
+		return;
+	}
+	const commit = function () {
+		if (judgmentArcSrcName(img.getAttribute("src") || "") !== name)
+			img.src = src;
+		applyJudgmentArcLayout(src);
+	};
+	// 先预热目标图，就绪后再同时换 src + 布局，避免旧图被新尺寸拉伸
+	const probe = new Image();
+	probe.decoding = "async";
+	probe.onload = function () {
+		commit();
+	};
+	probe.onerror = commit;
+	probe.src = src;
+	if (probe.complete && probe.naturalWidth > 0) commit();
 }
 
 function applyJudgeLinePads(ensembleMode) {
@@ -1529,13 +1554,22 @@ function mainLoop(t1) {
 				}
 				let params = pathPts.map(function([t, p]) {
 					let m = multiplier(trackTime[note.group] - t),
-						d = 95 + 705 * (m - 1/3) * 1.5,
-						r = 56 * noteSize * m * (perf ? 0.85 : 1),
+						// m<1/3 时 d 会小于 95 甚至穿心到对面，长条会从中心圆「上方」冒出来
+						d = Math.min(800, Math.max(95, 95 + 705 * (m - 1/3) * 1.5)),
+						mVis = Math.max(1 / 3, m),
+						r = 56 * noteSize * mVis * (perf ? 0.85 : 1),
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);
 					return {t, p, m, d, r, a, x, y};
 				});
+				// 去掉仍挤在出生圆内的零长度段
+				while (params.length > 2 && params[0].d <= 95.5 && params[1].d <= 95.5)
+					params.shift();
+				l = params.length;
+				if (l < 2) {
+					note.holdSegmentElement.setAttribute("d", "");
+				} else {
 				let movingAngles = params.slice(0, -1).map((n, i) => Math.atan2(n.y - params[i + 1].y, params[i + 1].x - n.x));
 				for (let i = 0; i < l - 1; i++) {
 					let dx = params[i].r * Math.cos(movingAngles[i] + Math.PI / 2),
@@ -1570,6 +1604,7 @@ function mainLoop(t1) {
 					}
 				}
 				note.holdSegmentElement.setAttribute("d", command1 + command2);
+				}
 				note._holdPathCached = true;
 				}
 			}
