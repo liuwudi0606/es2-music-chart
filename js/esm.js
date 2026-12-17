@@ -602,11 +602,16 @@ function syncLivePerfClass() {
 	document.body.classList.toggle("live-perf", isPerfMode());
 }
 
+/** note.pos 以中心为 0；键位 DOM 下标为 0..count-1 */
+function lanePadIndex(position, count) {
+	if (!(count > 1)) return 0;
+	return Math.max(0, Math.min(count - 1, Math.round(+position + (count - 1) / 2)));
+}
+
 function flashLanePad(position, count) {
 	const pads = document.querySelectorAll("#judgment_line .lane-pad");
 	if (!pads.length || !(count > 1)) return;
-	const idx = Math.max(0, Math.min(pads.length - 1, Math.round(+position)));
-	const pad = pads[idx];
+	const pad = pads[lanePadIndex(position, count)];
 	if (!pad) return;
 	pad.classList.remove("pad-flash");
 	requestAnimationFrame(function () {
@@ -621,9 +626,18 @@ function flashLanePad(position, count) {
 function popTapEffect(position, count, effect) {
 	flashLanePad(position, count);
 	let a = effectTemplate.cloneNode(true);
-	let angle = (270 + 120 * position / (count - 1)) * Math.PI / 180;
-	a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
-	a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
+	// 优先贴到实际键位圆心，避免与 note.pos 角度公式漂移
+	const pads = document.querySelectorAll("#judgment_line .lane-pad");
+	const pad = count > 1 && pads.length ? pads[lanePadIndex(position, count)] : null;
+	if (pad) {
+		const r = pad.getBoundingClientRect();
+		a.style.top = r.top + r.height / 2 + "px";
+		a.style.left = r.left + r.width / 2 + "px";
+	} else {
+		let angle = (270 + 120 * position / Math.max(1, count - 1)) * Math.PI / 180;
+		a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
+		a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
+	}
 	const kind = HIT_EFFECT_CLASS[effect] || "hit-tap";
 	a.classList.add(kind);
 	const burst = a.querySelector(".hit-burst");
