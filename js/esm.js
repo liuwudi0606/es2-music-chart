@@ -547,6 +547,23 @@ const COMBO_TAG = {
 	amazing: "assets/official_notes/musicgame_tag_combo_am.png"
 };
 
+function precacheComboArt() {
+	try {
+		["", "pf_", "am_"].forEach(function (prefix) {
+			for (let d = 0; d <= 9; d++) {
+				const img = new Image();
+				img.decoding = "async";
+				img.src = COMBO_DIGIT_BASE + prefix + d + ".png";
+			}
+		});
+		Object.keys(COMBO_TAG).forEach(function (k) {
+			const img = new Image();
+			img.decoding = "async";
+			img.src = COMBO_TAG[k];
+		});
+	} catch (e) {}
+}
+
 let _comboDigitsCache = { str: "", kind: "" };
 
 function renderComboDigits(n, kind) {
@@ -591,19 +608,49 @@ const gradA = $("#grad_a"), gradB = $("#grad_b"), gradC = $("#grad_c"), gradS = 
 	  noteContainer = $("#note_container"),
 	  fpsShow = $("#fps");
 
-function showScore(score, difficulty) {
-	let grades = [
-		[0, 60000, 200000, 360000, 600000, 1800000],
-		[0, 60000, 200000, 360000, 600000, 1800000],
-		[0, 66000, 220000, 396000, 660000, 1960000],
-		[0, 72000, 240000, 432000, 720000, 2160000],
-		[0, 72000, 240000, 432000, 720000, 2160000]
-	][difficulty];
+const SCORE_GRADES = [
+	[0, 60000, 200000, 360000, 600000, 1800000],
+	[0, 60000, 200000, 360000, 600000, 1800000],
+	[0, 66000, 220000, 396000, 660000, 1960000],
+	[0, 72000, 240000, 432000, 720000, 2160000],
+	[0, 72000, 240000, 432000, 720000, 2160000]
+];
+let _scoreUiReady = false;
+let _scoreUiOverS = false;
+let _scoreUiDiff = -1;
+let _lastScoreText = "";
+let _lastScoreWidth = -1;
+let _lastVolWidth = -1;
+let _lastEnsWidth = -1;
+let _judgeEl = null;
+let _judgeFsEl = null;
 
+function formatScoreText(score, challenge) {
+	if (challenge) {
+		const t = (score / 1000).toFixed(3) + "%";
+		return t.padStart(8, "0");
+	}
+	return String(score | 0).padStart(8, "0");
+}
+
+function setScoreNumText(text) {
+	if (text === _lastScoreText) return;
+	_lastScoreText = text;
+	const show = scoreNumShow && scoreNumShow[0];
+	const base = scoreNumBase && scoreNumBase[0];
+	if (show) show.textContent = text;
+	if (base) base.textContent = text;
+}
+
+function ensureScoreGaugeChrome(difficulty, overS, challenge) {
+	if (_scoreUiReady && _scoreUiDiff === difficulty && _scoreUiOverS === overS && !challenge)
+		return;
+	_scoreUiReady = true;
+	_scoreUiDiff = difficulty;
+	_scoreUiOverS = overS;
 	$(".gauge-letters").hide();
-	if (isChallenge) {
-		score /= 1000;
-		scoreGaugeRect.attr("width", score * 9.75);
+	const grades = SCORE_GRADES[difficulty] || SCORE_GRADES[0];
+	if (challenge) {
 		gaugeFill.attr("fill", "url(#g4)");
 		gaugeS.show();
 		gaugeA.css({left: `calc(${0.8 * 97.3 - 1.5} * var(--ruler))`}).show();
@@ -614,38 +661,78 @@ function showScore(score, difficulty) {
 		gradA.attr("d", `M${0.8 * 973 + 10},10 l0,40 Z`);
 		gradB.attr("d", `M${0.5 * 973 + 10},10 l0,40 Z`);
 		gradC.attr("d", `M${0.3 * 973 + 10},10 l0,40 Z`);
-		scoreNumBase.text(scoreNumShow.html((score.toFixed(3) + "%").padStart(8, 0).replace(/^0+/, `<span class="leading-zeros">$&</span>`)).text());
+		return;
 	}
-	else {
-		if (score < grades[4]) {
-			scoreGaugeRect.attr("width", score / grades[4] * 975);
-			gaugeFill.attr("fill", "url(#g4)");
-			gaugeS.show();
-			gaugeA.css({left: `calc(${grades[3] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
-			gaugeB.css({left: `calc(${grades[2] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
-			gaugeC.css({left: `calc(${grades[1] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
-			grads.show();
-			gradA.attr("d", `M${grades[3] / grades[4] * 973 + 10},10 l0,40 Z`);
-			gradB.attr("d", `M${grades[2] / grades[4] * 973 + 10},10 l0,40 Z`);
-			gradC.attr("d", `M${grades[1] / grades[4] * 973 + 10},10 l0,40 Z`);
-		}
-		else {
-			scoreGaugeRect.attr("width", Math.min(1, (score - grades[4]) / (grades[5] - grades[4])) * 975);
-			gaugeFill.attr("fill", "url(#g3)");
-			gauge2.show();
-			grads.hide();
-		}
-		scoreNumBase.text(scoreNumShow.html(("" + score).padStart(8, 0).replace(/^0+/, `<span class="leading-zeros">$&</span>`)).text());
+	if (!overS) {
+		gaugeFill.attr("fill", "url(#g4)");
+		gaugeS.show();
+		gauge2.hide();
+		gaugeA.css({left: `calc(${grades[3] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
+		gaugeB.css({left: `calc(${grades[2] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
+		gaugeC.css({left: `calc(${grades[1] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
+		grads.show();
+		gradA.attr("d", `M${grades[3] / grades[4] * 973 + 10},10 l0,40 Z`);
+		gradB.attr("d", `M${grades[2] / grades[4] * 973 + 10},10 l0,40 Z`);
+		gradC.attr("d", `M${grades[1] / grades[4] * 973 + 10},10 l0,40 Z`);
+	} else {
+		gaugeFill.attr("fill", "url(#g3)");
+		gauge2.show();
+		grads.hide();
 	}
-}	
+}
+
+function showScore(score, difficulty) {
+	const grades = SCORE_GRADES[difficulty] || SCORE_GRADES[0];
+	let width = 0;
+	if (isChallenge) {
+		ensureScoreGaugeChrome(difficulty, false, true);
+		width = (score / 1000) * 9.75;
+		setScoreNumText(formatScoreText(score, true));
+	} else {
+		const overS = score >= grades[4];
+		ensureScoreGaugeChrome(difficulty, overS, false);
+		width = overS
+			? Math.min(1, (score - grades[4]) / (grades[5] - grades[4])) * 975
+			: score / grades[4] * 975;
+		setScoreNumText(formatScoreText(score, false));
+	}
+	if (width !== _lastScoreWidth) {
+		_lastScoreWidth = width;
+		const el = scoreGaugeRect && scoreGaugeRect[0];
+		if (el) el.setAttribute("width", width);
+		else scoreGaugeRect.attr("width", width);
+	}
+}
 
 function showVoltage(voltage) {
-	volGaugeRect.attr("width", voltage * 480);
+	const w = voltage * 480;
+	if (w === _lastVolWidth) return;
+	_lastVolWidth = w;
+	const el = volGaugeRect && volGaugeRect[0];
+	if (el) el.setAttribute("width", w);
+	else volGaugeRect.attr("width", w);
 }
 
 function showEnsembleGauge(ensValue) {
 	ensValue = ensValue > 1 ? 1 : ensValue < 0 ? 0 : ensValue;
-	ensGaugeRect.attr("width", ensValue * 158);
+	const w = ensValue * 158;
+	if (w === _lastEnsWidth) return;
+	_lastEnsWidth = w;
+	const el = ensGaugeRect && ensGaugeRect[0];
+	if (el) el.setAttribute("width", w);
+	else ensGaugeRect.attr("width", w);
+}
+
+function setJudgmentFlash(c, w, fs) {
+	if (!_judgeEl) _judgeEl = document.getElementById("judgment");
+	if (!_judgeFsEl) _judgeFsEl = document.getElementById("judgment_fs");
+	if (_judgeEl) {
+		// 不反复拆装 animation class，避免每次打击强制重排
+		_judgeEl.className = "official-judge " + c;
+		_judgeEl.dataset.judge = w;
+		_judgeEl.style.display = "";
+	}
+	if (_judgeFsEl) _judgeFsEl.dataset.judge = fs || "";
 }
 
 let touches = {};
@@ -893,21 +980,37 @@ function playNoteSE(note) {
 	} catch (e) {}
 }
 
+function detachNoteVisual(note) {
+	const el = note.noteElement;
+	const hold = note.holdSegmentElement;
+	const simulList = note.simul && note.simul.length > 1 ? note.simul : null;
+	note.noteElement = null;
+	note.holdSegmentElement = null;
+	if (el) {
+		el.style.visibility = "hidden";
+		el.style.pointerEvents = "none";
+	}
+	const cleanup = function () {
+		if (el) el.remove();
+		if (hold) hold.remove();
+		if (simulList) {
+			for (let i of simulList) {
+				if (i.simulHintElement) {
+					i.simulHintElement.remove();
+					i.simulHintElement = null;
+				}
+			}
+		}
+	};
+	if (document.body.classList.contains("live-perf"))
+		requestAnimationFrame(cleanup);
+	else
+		cleanup();
+}
+
 function addScore(note, judgment, fs) {
 	note.processed = true;
-	note.noteElement.remove();
-	note.noteElement = null;
-	if (note.simul && note.simul.length > 1) {
-		for (let i of note.simul) {
-			if (i.simulHintElement)
-				i.simulHintElement.remove();
-			i.simulHintElement = null;
-		}
-	}
-	if (note.holdSegmentElement) {
-		note.holdSegmentElement.remove();
-		note.holdSegmentElement = null;
-	}
+	detachNoteVisual(note);
 
 	let judgmentSupport = false;
 	if (perfectSP > 0 && (judgment == 2 || judgment == 3)) {
@@ -1006,44 +1109,45 @@ function addScore(note, judgment, fs) {
 			mult += i[1] / 100;
 	}
 
-	showScore(
-		isChallenge && !playMode 
+	const nextScore =
+		isChallenge && !playMode
 			? Math.floor(10000 * (aaScore += a * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type]) / totalCount)
-			: score += bankerRound(bankerRound(stats * 2 / totalCount) * mult * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type] * m),
-		+chartDiffSelect.val()
-	);
-	showVoltage(vol);
-	showEnsembleGauge(ensemble);
+			: (score += bankerRound(bankerRound(stats * 2 / totalCount) * mult * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type] * m));
+	const diff = +chartDiffSelect.val();
+	const comboKind = judgment >= 5 ? "amazing" : judgment >= 4 ? "perfect" : "normal";
+	const lite = document.body.classList.contains("live-perf");
 
-	{
-		const comboKind = judgment >= 5 ? "amazing" : judgment >= 4 ? "perfect" : "normal";
+	const paintHitUI = function () {
+		showScore(nextScore, diff);
+		showVoltage(vol);
+		showEnsembleGauge(ensemble);
 		if (combo > 0) {
 			renderComboDigits(combo, comboKind);
 			setComboVisible(true);
 		} else {
 			setComboVisible(false);
 		}
-	}
-	const comboEl = document.getElementById("combo");
-	if (comboEl) {
-		comboEl.classList.remove("beat");
-		if (combo > 0) {
-			requestAnimationFrame(function () {
-				comboEl.classList.add("beat");
-			});
+		setJudgmentFlash(c, w, judgmentFS);
+		if (!lite) {
+			const comboEl = document.getElementById("combo");
+			if (comboEl && combo > 0) {
+				comboEl.classList.remove("beat");
+				requestAnimationFrame(function () {
+					comboEl.classList.add("beat");
+				});
+			}
 		}
-	}
+		if (judgmentSupport) {
+			if (judgmentSPTimeout) clearTimeout(judgmentSPTimeout);
+			$("#judgment_sp").show();
+			judgmentSPTimeout = setTimeout(function () {
+				$("#judgment_sp").hide();
+			}, 1000);
+		}
+	};
 
-	$("#judgment").removeClass("amazing perfect great good bad miss beat2").show();
-	$("#judgment").addClass("beat2 official-judge " + c).attr("data-judge", w);
-	if (judgmentSupport) {
-		if (judgmentSPTimeout) clearTimeout(judgmentSPTimeout);
-		$("#judgment_sp").show();
-		judgmentSPTimeout = setTimeout(function() {
-			$("#judgment_sp").hide();
-		}, 1000);
-	} 
-	$("#judgment_fs").attr("data-judge", judgmentFS);
+	if (lite) requestAnimationFrame(paintHitUI);
+	else paintHitUI();
 }
 
 function startEnsembleTime() {
@@ -1768,6 +1872,14 @@ $("#close_menu").on("click", function() {
 	try {
 		isChallenge = +chartDiffSelect.val() == 4;
  		aaScore = 0;
+		_scoreUiReady = false;
+		_scoreUiOverS = false;
+		_scoreUiDiff = -1;
+		_lastScoreText = "";
+		_lastScoreWidth = -1;
+		_lastVolWidth = -1;
+		_lastEnsWidth = -1;
+		_comboDigitsCache = { str: "", kind: "" };
 		showScore(score = 0, +chartDiffSelect.val());
 		showVoltage(vol = 0.2);
 		showEnsembleGauge(ensemble = -Infinity);
@@ -1780,6 +1892,7 @@ $("#close_menu").on("click", function() {
 		resumeSeCtx();
 		loadSeBuffers(sePackId || (document.getElementById("se_pack") || {}).value || "se1");
 		setHitSEVolume(+$("#volume").val());
+		precacheComboArt();
 		notePassed = 0;
 		skills = [];
 		headCursor = -1;

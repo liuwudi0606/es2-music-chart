@@ -1340,3 +1340,12 @@ body.live-perf #hold_segments path {
 body.live-perf #fps {
 	display: none !important;
 }
+body.live-perf #combo.beat {
+	animation: none !important;
+}
+body.live-perf #judgment {
+	/* 判定字常显，不做缩放淡出动画 */
+	opacity: 1 !important;
+	animation: none !important;
+	transform: translateX(-50%);
+}
