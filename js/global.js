@@ -182,7 +182,7 @@ const Globals = (function() {
 		}, 
 		UNIT_SETTINGS: {
 			"zh-Hant": "隊伍設定",
-			"zh-Hans": "队伍设定",
+			"zh-Hans": "队伍设置",
 			"en": "Unit Settings",
 			"ja": "ユニット設定"
 		}, 
@@ -236,7 +236,7 @@ const Globals = (function() {
 		}, 
 		CHART_SETTINGS: {
 			"zh-Hant": "譜面設定",
-			"zh-Hans": "谱面设定",
+			"zh-Hans": "谱面设置",
 			"en": "Chart Settings",
 			"ja": "譜面設定"
 		}, 
