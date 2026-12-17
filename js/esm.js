@@ -174,8 +174,10 @@ function beginTouch(id, x, y) {
 		flickY: 0,
 		flickXSize: 0,
 		flickYSize: 0,
-		phase: 0
+		phase: 0,
+		_instantJudged: false
 	};
+	tryInstantTapJudge(id);
 }
 
 function updateTouch(id, x, y, ended) {
@@ -250,6 +252,44 @@ let offset = 0, songChartOffset = 0, hiSpeed = 1, numLanes = 0, noteSize = 1;
 window.setSongChartOffset = function (sec) {
 	songChartOffset = +sec || 0;
 };
+
+function chartNowTime() {
+	const audio = VideoSource && VideoSource.player ? VideoSource.player.getCurrentTime() : 0;
+	if (window.OfficialJudge && OfficialJudge.chartNow)
+		return OfficialJudge.chartNow(audio, offset, songChartOffset);
+	return audio + offset + songChartOffset;
+}
+
+function laneHitRadius() {
+	return 1.05;
+}
+
+/** 按下瞬间立刻判键，避免等下一帧 mainLoop 导致「点到了却没判定」 */
+function tryInstantTapJudge(touchId) {
+	if (!playMode || !touches[touchId]) return;
+	const touch = touches[touchId];
+	if (touch.phase !== 0 && touch.phase !== 3) return;
+	const nowTime = chartNowTime();
+	const OJ = window.OfficialJudge;
+	let consumed = false;
+	for (let i = 0; i < notes.length; i++) {
+		const note = notes[i];
+		if (note.processed) continue;
+		if (note.type !== 0 && note.type !== 3) continue;
+		if (Math.abs(note.pos - touch.newLane) >= laneHitRadius()) continue;
+		const timeDiff = nowTime - note.time;
+		const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
+		if (!graded) {
+			const bad = OJ && OJ.TAP ? OJ.TAP.bad : 0.17;
+			if (Math.abs(timeDiff) <= bad) consumed = true;
+			continue;
+		}
+		addScore(note, graded.judgment, graded.fs);
+		consumed = true;
+		break;
+	}
+	if (consumed) touch._instantJudged = true;
+}
 let stopTime = 0;
 let fps = Array(50).fill(0), fpsCursor = 0;
 let comboSP1 = 0, comboSP2 = 0, comboSP1Lv = 0, comboSP2Lv = 0, perfectSP = 0;
@@ -478,7 +518,7 @@ function multiplier(x) {
 
 function mainLoop(t1) {	
 	t1 ||= performance.now();
-	let nowTime = VideoSource.player.getCurrentTime() + offset + songChartOffset;
+	let nowTime = chartNowTime();
 
 	let trackTime = {};
 	for (let trackID in tracks) {
@@ -528,85 +568,54 @@ function mainLoop(t1) {
 					continue;
 
 				let timeDiff = nowTime - note.time;
-				let isOnLaneNormal = Math.abs(note.pos - touch.newLane) < 1.05,
-					isOnLaneFlick = Math.abs(note.pos - touch.newLane) < 1.05;
+				let isOnLaneNormal = Math.abs(note.pos - touch.newLane) < laneHitRadius(),
+					isOnLaneFlick = Math.abs(note.pos - touch.newLane) < laneHitRadius();
+				const OJ = window.OfficialJudge;
 				if (touch.phase == 0 || touch.phase == 3) {
+					if (touch._instantJudged) continue;
 					if (isOnLaneNormal) {
 						if (note.type == 0 || note.type == 3) {
-							if (hasFlickOrTap)
-								continue;
-
-							let scored = false;
-							if (timeDiff >= -0.05 && timeDiff <= 0.05) {
-								addScore(note, 4);
-								scored = true;
-							} else if (timeDiff >= -0.085 && timeDiff <= 0.085) {
-								addScore(note, 3, timeDiff > 0 ? "SLOW" : "FAST");
-								scored = true;
-							} else if (timeDiff >= -0.12 && timeDiff <= 0.12) {
-								addScore(note, 2, timeDiff > 0 ? "SLOW" : "FAST");
-								scored = true;
-							} else if (timeDiff >= -0.17 && timeDiff <= 0.17) {
-								addScore(note, 1, timeDiff > 0 ? "SLOW" : "FAST");
-								scored = true;
+							if (hasFlickOrTap) continue;
+							const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
+							if (graded) {
+								addScore(note, graded.judgment, graded.fs);
+								hasFlickOrTap = true;
+							} else if (Math.abs(timeDiff) <= (OJ && OJ.TAP ? OJ.TAP.bad : 0.17)) {
+								hasFlickOrTap = true;
 							}
-							// 仅在窗口内才占用本次点击，避免偏早/偏晚点到邻轨音符却吞掉判定
-							if (scored || Math.abs(timeDiff) <= 0.17) hasFlickOrTap = true;
 						}
 					}
 				}
 				else {
 					if (note.type == 2 && isOnLaneFlick && note.flickDir == (note.isUDFlick ? touch.flickY : touch.flickX)) {
-						if (hasFlickOrTap)
-							continue;
+						if (hasFlickOrTap) continue;
+						const flickSize = note.isUDFlick ? touch.flickYSize : touch.flickXSize;
+						if (flickSize <= 10 * ruler && timeDiff < 0) continue;
 
-						if (note.follows == null && timeDiff < -0.1 && (note.isUDFlick ? touch.flickYSize : touch.flickXSize) > 10 * ruler) {
-							if (timeDiff >= -0.34) {
-								touches[touch.identifier]._refX = touches[touch.identifier].x;
-								touches[touch.identifier]._refY = touches[touch.identifier].y;
-							}
-
-							if (timeDiff >= -0.17)
-								addScore(note, 3, "FAST");
-							else if (timeDiff >= -0.24)
-								addScore(note, 2, "FAST");
-							else if (timeDiff >= -0.34)
-								addScore(note, 1, "FAST");
+						if (timeDiff < -0.1 || timeDiff >= -0.1) {
+							touch._refX = touch.x;
+							touch._refY = touch.y;
 						}
 
-						if (timeDiff >= -0.1) {
-							touches[touch.identifier]._refX = touches[touch.identifier].x;
-							touches[touch.identifier]._refY = touches[touch.identifier].y;
+						const graded =
+							OJ && OJ.gradeFlick
+								? OJ.gradeFlick(timeDiff)
+								: null;
+						if (graded) {
+							addScore(note, graded.judgment, graded.fs);
+							hasFlickOrTap = true;
 						}
-						
-						if (timeDiff >= 0.155)
-							addScore(note, 1, "SLOW");
-						else if (timeDiff >= 0.11)
-							addScore(note, 2, "SLOw");
-						else if (timeDiff >= 0.075)
-							addScore(note, 3, "SLOW");
-						else if (timeDiff >= -0.1)
-							addScore(note, 4);
 					}
 					else if (note.type == 1 && isOnLaneNormal) {
+						const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
 						if (touch.phase == 2) {
-							if (timeDiff >= -0.05 && timeDiff <= 0.05)
-								addScore(note, 4);
-							else if (timeDiff >= -0.085 && timeDiff <= 0.085)
-								addScore(note, 3, timeDiff > 0 ? "SLOW" : "FAST");
-							else if (timeDiff >= -0.12 && timeDiff <= 0.12)
-								addScore(note, 2, timeDiff > 0 ? "SLOW" : "FAST");
-						}
-						else if (touch.phase == 1) {
-							if (timeDiff >= 0.12)
+							if (graded && graded.judgment >= 2)
+								addScore(note, graded.judgment, graded.fs);
+						} else if (touch.phase == 1) {
+							if (timeDiff >= 0 && graded)
+								addScore(note, graded.judgment, graded.fs);
+							else if (timeDiff > (OJ && OJ.TAP ? OJ.TAP.good : 0.12))
 								addScore(note, 1, "SLOW");
-							else 
-							if (timeDiff >= 0.085)
-								addScore(note, 2, "SLOW");
-							else if (timeDiff >= 0.05)
-								addScore(note, 3, "SLOW");
-							else if (timeDiff >= 0)
-								addScore(note, 4);
 						}
 					}
 				}
@@ -718,7 +727,7 @@ function mainLoop(t1) {
 			if (!playMode && note.time <= nowTime) {
 				addScore(note, isChallenge + 4);
 			}
-			else if (note.time + 0.17 <= nowTime) 
+			else if (note.time + ((window.OfficialJudge && OfficialJudge.missAfterSec()) || 0.17) <= nowTime) 
 				addScore(note, 0, "SLOW");
 		}
 	}

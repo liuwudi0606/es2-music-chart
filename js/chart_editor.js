@@ -627,20 +627,25 @@
 		return chart;
 	}
 
-	function analyzeOnsets() {
+	function getBgmArrayBuffer() {
 		const file = els.bgmFile && els.bgmFile.files && els.bgmFile.files[0];
-		if (!file) {
-			setStatus("请先加载 BGM", false);
-			return;
-		}
+		if (file) return file.arrayBuffer();
+		const src = els.bgmAudio && (els.bgmAudio.currentSrc || els.bgmAudio.src);
+		if (!src) return Promise.reject(new Error("请先加载 BGM（曲库音源或本地文件）"));
+		return fetch(src).then((r) => {
+			if (!r.ok) throw new Error("无法读取 BGM：" + src);
+			return r.arrayBuffer();
+		});
+	}
+
+	function analyzeOnsets() {
 		const btn = $("#btn_editor_onset");
 		if (btn) {
 			btn.disabled = true;
 			btn.textContent = "分析中…";
 		}
 		const sens = 1.7 - (+(els.onsetSens && els.onsetSens.value) || 6) * 0.1;
-		file
-			.arrayBuffer()
+		getBgmArrayBuffer()
 			.then((buf) => {
 				const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 				const ctx = new Offline(1, 1, 44100);
