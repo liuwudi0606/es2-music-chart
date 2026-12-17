@@ -4,7 +4,28 @@
 Thumbs.db
 .vscode/
 .idea/
+__pycache__/
+*.pyc
 
 # 不上传过大的临时文件
 *.tmp
 *.bak
+_tmp*
+_*_offset.py
+_*_cmp*.py
+
+# NoteSE 中间 dump / 未挂下拉的重复包
+se/packs/notese_0*/
+se/packs/notese_NoteSE_*/
+se/packs/notese_071f6f5b2d30/
+se/packs/notese_7b4b5f73dfa3/
+se/packs/notese_817d9acb982e/
+se/packs/notese_81d8892553ef/
+se/packs/notese_8829a369c614/
+se/packs/notese_8accafe79a77/
+se/packs/notese_9581bf8e6e99/
+se/packs/notese_dd5c6b2e322a/
+se/packs/notese_ef085e01bf80/
+se/packs/notese_f0a2198f2383/
+se/packs/notese_README.json
+se/official_named/

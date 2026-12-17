@@ -36,8 +36,346 @@ let judgmentLine = $("#judgment_line").empty(),
 	simulHints = $("#simul_guide"),
 	holdSegments = $("g", "#hold_segments");
 
+function buildNoteSkin(prefix) {
+	return {
+		notes: {
+			note_skill: "notes_" + prefix + "_skill.png",
+			note_ens: "notes_" + prefix + "_dia.png",
+			note_tap_1: "notes_" + prefix + "_tap.png",
+			note_hold_1: "notes_" + prefix + "_longtap.png",
+			note_knot_1: "notes_" + prefix + "_longtap_sub.png",
+			note_flick_left_1: "notes_" + prefix + "_swipe_left.png",
+			note_flick_right_1: "notes_" + prefix + "_swipe_right.png",
+			note_flick_up_1: "notes_" + prefix + "_swipe_top.png",
+			note_flick_down_1: "notes_" + prefix + "_swipe_bottom.png"
+		}
+	};
+}
+
+const NOTE_SKIN_FILES = {
+	a: buildNoteSkin("a"),
+	b: buildNoteSkin("b"),
+	c: buildNoteSkin("c"),
+	d: buildNoteSkin("d"),
+	e: buildNoteSkin("e"),
+	f: buildNoteSkin("f"),
+	g: buildNoteSkin("g"),
+	h: buildNoteSkin("h"),
+	anipop: buildNoteSkin("anipop"),
+	azuki: buildNoteSkin("azuki"),
+	bebeduck: buildNoteSkin("bebeduck"),
+	cyber: buildNoteSkin("cyber"),
+	feirenzai: buildNoteSkin("feirenzai"),
+	luoxiaohei: buildNoteSkin("luoxiaohei"),
+	pengsoo: buildNoteSkin("pengsoo"),
+	wadada: buildNoteSkin("wadada"),
+	springfes_2023: buildNoteSkin("springfes_2023"),
+	springfes_2025_cyber: buildNoteSkin("springfes_2025_cyber"),
+	springfes_2026: buildNoteSkin("springfes_2026")
+};
+
+/** 官服 JudgeLineType：弧条 + 键位圆；April 仅有设置预览图 */
+const JUDGE_LINE_STYLES = {
+	a: {
+		label: "TYPE A",
+		arc: "assets/official_notes/judgment_arc_default.png",
+		arcEstime: "assets/official_notes/judgment_arc_default_estime.png",
+		pad: "assets/official_notes/musicgame_main_judgment_lane_a.png",
+		padEstime: "assets/official_notes/judgment_lane_estime.png",
+		preview: "assets/official_notes/line_preview_A.png"
+	},
+	b: {
+		label: "TYPE B",
+		arc: "assets/official_notes/judgment_arc_b.png",
+		arcEstime: "assets/official_notes/judgment_arc_b_estime.png",
+		pad: "assets/official_notes/musicgame_main_judgment_lane_b.png",
+		padEstime: "assets/official_notes/judgment_lane_b_estime.png",
+		preview: "assets/official_notes/line_preview_B.png"
+	},
+	b_bright: {
+		label: "TYPE B 亮",
+		arc: "assets/official_notes/judgment_arc_b_bright.png",
+		arcEstime: "assets/official_notes/judgment_arc_b_bright_estime.png",
+		pad: "assets/official_notes/judgment_lane_b_alt.png",
+		padEstime: "assets/official_notes/judgment_lane_b_estime.png",
+		preview: "assets/official_notes/line_preview_B.png"
+	},
+	april2020: {
+		label: "April 2020",
+		arc: "assets/official_notes/judgment_arc_default.png",
+		arcEstime: "assets/official_notes/judgment_arc_default_estime.png",
+		pad: "assets/official_notes/musicgame_main_judgment_lane_a.png",
+		padEstime: "assets/official_notes/judgment_lane_estime.png",
+		preview: "assets/official_notes/line_preview_April2020.png"
+	},
+	april2022: {
+		label: "April 2022",
+		arc: "assets/official_notes/judgment_arc_b_bright.png",
+		arcEstime: "assets/official_notes/judgment_arc_b_bright_estime.png",
+		pad: "assets/official_notes/musicgame_main_judgment_lane_b.png",
+		padEstime: "assets/official_notes/judgment_lane_b_estime.png",
+		preview: "assets/official_notes/line_preview_April2022.png"
+	}
+};
+
+const SE_PACK_IDS = [
+	"se1",
+	"se2",
+	"se3",
+	"crisp",
+	"soft",
+	"hanabi",
+	"echo",
+	"metal",
+	"official_stamp",
+	"official_step",
+	"official_cracker",
+	"official_combo",
+	"official_ui",
+	"notese_1",
+	"notese_2",
+	"notese_3",
+	"notese_dd4fd6e8bcd4",
+	"notese_2fa887e7e7da",
+	"notese_5ea3e9860bb6",
+	"notese_6634ae7c6376",
+	"notese_727c9eeb9b51"
+];
+let noteSkinId = "a";
+let sePackId = "se1";
+let judgeLineId = "a";
+
+function currentNoteSkin() {
+	return NOTE_SKIN_FILES[noteSkinId] || NOTE_SKIN_FILES.a;
+}
+
+function currentJudgeLine() {
+	return JUDGE_LINE_STYLES[judgeLineId] || JUDGE_LINE_STYLES.a;
+}
+
+function setJudgmentArc(ensembleMode) {
+	const img = document.getElementById("judgment_arc_img");
+	const line = document.getElementById("line");
+	const jl = currentJudgeLine();
+	if (img) img.src = ensembleMode ? jl.arcEstime : jl.arc;
+	if (line) line.classList.toggle("ensemble", !!ensembleMode);
+}
+
+function applyJudgeLinePads(ensembleMode) {
+	const jl = currentJudgeLine();
+	const pad = ensembleMode ? jl.padEstime || jl.pad : jl.pad;
+	const markTpl = document.getElementById("judgment_mark");
+	if (markTpl && markTpl.content && markTpl.content.children[0]) {
+		markTpl.content.children[0].setAttribute("src", pad);
+		markTemplate = markTpl.content.children[0];
+	}
+	$(".lane-pad").attr("src", pad);
+}
+
+function updateJudgeLinePreview(id) {
+	judgeLineId = JUDGE_LINE_STYLES[id] ? id : "a";
+	const jl = currentJudgeLine();
+	const img = document.getElementById("judge_line_preview_img");
+	if (img) {
+		img.src = jl.preview;
+		img.alt = jl.label + " 判定线预览";
+	}
+	const sel = document.getElementById("judge_line");
+	if (sel && sel.value !== judgeLineId) sel.value = judgeLineId;
+}
+
+function applyJudgeLineStyle(id) {
+	judgeLineId = JUDGE_LINE_STYLES[id] ? id : "a";
+	const ens = $("#line").hasClass("ensemble");
+	setJudgmentArc(ens);
+	applyJudgeLinePads(ens);
+	updateJudgeLinePreview(judgeLineId);
+	if (numLanes) loadJudgmentLine(numLanes);
+}
+
+const NOTE_SKIN_LABELS = {
+	a: "TYPE A",
+	b: "TYPE B",
+	c: "TYPE C",
+	d: "TYPE D",
+	e: "TYPE E",
+	f: "TYPE F",
+	g: "TYPE G",
+	h: "TYPE H",
+	bebeduck: "哔鸭记",
+	anipop: "喵语连珠",
+	azuki: "与泥合奏",
+	cyber: "Cyber",
+	feirenzai: "非人哉",
+	luoxiaohei: "罗小黑",
+	pengsoo: "Pengsoo",
+	wadada: "吉祥律",
+	springfes_2023: "春意闹",
+	springfes_2025_cyber: "SpringFes 2025 Cyber",
+	springfes_2026: "春意闹 2026"
+};
+
+function noteSkinPreviewUrl(id) {
+	return "assets/official_notes/notes_preview_" + id + ".png";
+}
+
+function updateNoteSkinPreview(id) {
+	const skinId = NOTE_SKIN_FILES[id] ? id : "a";
+	const skin = NOTE_SKIN_FILES[skinId];
+	const base = "assets/official_notes/";
+	const img = document.getElementById("note_skin_preview_img");
+	const strip = document.getElementById("note_skin_preview_strip");
+	const composite = noteSkinPreviewUrl(skinId);
+	if (img) {
+		img.hidden = false;
+		img.onerror = function () {
+			img.hidden = true;
+			if (strip) {
+				strip.hidden = false;
+				strip.innerHTML = ["note_tap_1", "note_hold_1", "note_flick_left_1", "note_flick_right_1", "note_flick_up_1", "note_flick_down_1", "note_skill"]
+					.map((k) => '<img src="' + base + skin.notes[k] + '" alt="" draggable="false">')
+					.join("");
+			}
+		};
+		img.onload = function () {
+			if (strip) {
+				strip.hidden = true;
+				strip.innerHTML = "";
+			}
+		};
+		img.alt = (NOTE_SKIN_LABELS[skinId] || skinId) + " 预览";
+		img.src = composite;
+	}
+	const gallery = document.getElementById("note_skin_gallery");
+	if (gallery) {
+		gallery.querySelectorAll(".note-skin-thumb").forEach((btn) => {
+			btn.classList.toggle("active", btn.dataset.skin === skinId);
+		});
+	}
+	const sel = document.getElementById("note_skin");
+	if (sel && sel.value !== skinId) sel.value = skinId;
+}
+
+function buildNoteSkinGallery() {
+	const gallery = document.getElementById("note_skin_gallery");
+	if (!gallery || gallery.dataset.ready === "1") return;
+	gallery.innerHTML = "";
+	Object.keys(NOTE_SKIN_FILES).forEach((id) => {
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.className = "note-skin-thumb" + (id === noteSkinId ? " active" : "");
+		btn.dataset.skin = id;
+		btn.setAttribute("role", "option");
+		btn.title = NOTE_SKIN_LABELS[id] || id;
+		btn.innerHTML =
+			'<img src="' +
+			noteSkinPreviewUrl(id) +
+			'" alt="' +
+			(NOTE_SKIN_LABELS[id] || id) +
+			'" draggable="false">' +
+			"<span>" +
+			(NOTE_SKIN_LABELS[id] || id) +
+			"</span>";
+		btn.onclick = function () {
+			const sel = document.getElementById("note_skin");
+			if (sel) {
+				sel.value = id;
+				$(sel).trigger("change");
+			} else {
+				applyNoteSkin(id);
+			}
+		};
+		gallery.appendChild(btn);
+	});
+	gallery.dataset.ready = "1";
+}
+
+function applyNoteSkin(id) {
+	noteSkinId = NOTE_SKIN_FILES[id] ? id : "a";
+	const skin = currentNoteSkin();
+	const base = "assets/official_notes/";
+	const tpl = document.getElementById("notes");
+	if (tpl && tpl.content) {
+		Object.keys(skin.notes).forEach((nid) => {
+			const el = tpl.content.getElementById(nid);
+			if (el) el.setAttribute("src", base + skin.notes[nid]);
+		});
+	}
+	noteTemplates = $("#notes")[0].content.children;
+	$("#note_container .note-img").each(function () {
+		const alt = this.getAttribute("alt") || "";
+		const map = {
+			skill: skin.notes.note_skill,
+			ensemble: skin.notes.note_ens,
+			tap: skin.notes.note_tap_1,
+			long: skin.notes.note_hold_1,
+			"long-sub": skin.notes.note_knot_1,
+			"swipe-left": skin.notes.note_flick_left_1,
+			"swipe-right": skin.notes.note_flick_right_1,
+			"swipe-up": skin.notes.note_flick_up_1,
+			"swipe-down": skin.notes.note_flick_down_1
+		};
+		if (map[alt]) this.setAttribute("src", base + map[alt]);
+	});
+	updateNoteSkinPreview(noteSkinId);
+}
+
+function refreshSePools() {
+	tapSE = $(".se-tap");
+	tapSECursor = 0;
+	tapSELength = tapSE.length;
+	segmentSE = $(".se-segment");
+	segmentSECursor = 0;
+	segmentSELength = segmentSE.length;
+	holdSE = $(".se-hold");
+	holdSECursor = 0;
+	holdSELength = holdSE.length;
+	sppSE = $(".se-spp");
+	sppSECursor = 0;
+	sppSELength = sppSE.length;
+	skillSE = $(".se-skill");
+	skillSECursor = 0;
+	skillSELength = skillSE.length;
+	flickSE = $(".se-flick");
+	flickSECursor = 0;
+	flickSELength = flickSE.length;
+}
+
+function applySePack(id) {
+	sePackId = SE_PACK_IDS.indexOf(id) >= 0 ? id : "se1";
+	const root = "se/packs/" + sePackId + "/";
+	const map = {
+		"se-tap": "tap.wav",
+		"se-segment": "segment.wav",
+		"se-flick": "flick.wav",
+		"se-skill": "skill.wav",
+		"se-spp": "spp.wav",
+		"se-hold": "hold.wav"
+	};
+	Object.keys(map).forEach((cls) => {
+		$("." + cls).each(function () {
+			const src = root + map[cls];
+			const source = this.querySelector("source");
+			if (source) source.setAttribute("src", src);
+			else this.setAttribute("src", src);
+			try {
+				this.pause();
+				this.load();
+			} catch (e) {}
+			this._seUnlocked = false;
+		});
+	});
+	refreshSePools();
+	setHitSEVolume(+$("#volume").val() || 100);
+}
+
 function loadJudgmentLine(count) {
 	judgmentLine.empty();
+	const ens = $("#line").hasClass("ensemble");
+	const jl = currentJudgeLine();
+	const pad = ens ? jl.padEstime || jl.pad : jl.pad;
+	if (markTemplate) markTemplate.setAttribute("src", pad);
+	setJudgmentArc(ens);
 
 	for (let i = 0; i < count; i++) {
 		let a = markTemplate.cloneNode(true);
@@ -241,7 +579,9 @@ let totalCombo = 0, totalCount = 0, totalSkills = 0, totalEnsemble = 0;
 let headCursor = -1, tailCursor = -1;
 let marks = [];
 
-let score = 0, combo = 0, notePassed = 0, stats = 720000;
+let score = 0, combo = 0, maxCombo = 0, notePassed = 0, stats = 720000;
+let judgeCounts = { amazing: 0, perfect: 0, great: 0, good: 0, bad: 0, miss: 0 };
+let liveResultShown = false;
 let volSP = 0, ensSP = 0, vol = 0.2;
 let skills = [];
 let asTimeout = null;
@@ -264,6 +604,50 @@ function laneHitRadius() {
 	return 1.05;
 }
 
+/** Amazing 仅 Special（极难）；其它难度最高 Perfect */
+function judgeOpts() {
+	return { allowAmazing: !!isChallenge };
+}
+
+function unlockHitSE() {
+	try {
+		$(".se-tap, .se-segment, .se-flick, .se-skill, .se-spp, .se-hold").each(function () {
+			const a = this;
+			if (!a || a._seUnlocked) return;
+			const p = a.play();
+			if (p && p.then)
+				p.then(function () {
+					a.pause();
+					a.currentTime = 0;
+					a._seUnlocked = true;
+				}).catch(function () {});
+			else {
+				try {
+					a.pause();
+					a.currentTime = 0;
+				} catch (e2) {}
+				a._seUnlocked = true;
+			}
+		});
+	} catch (e) {}
+}
+
+function setHitSEVolume(v) {
+	const vol = Math.max(0, Math.min(1, (+v || 0) / 100));
+	try {
+		$(".se-tap, .se-segment, .se-flick, .se-skill, .se-spp, .se-hold").each(function () {
+			this.volume = vol;
+		});
+	} catch (e) {}
+}
+
+function setComboVisible(on) {
+	const el = document.getElementById("combo");
+	if (!el) return;
+	if (on) el.classList.add("combo-visible");
+	else el.classList.remove("combo-visible");
+}
+
 /** 按下瞬间立刻判键，避免等下一帧 mainLoop 导致「点到了却没判定」 */
 function tryInstantTapJudge(touchId) {
 	if (!playMode || !touches[touchId]) return;
@@ -278,7 +662,7 @@ function tryInstantTapJudge(touchId) {
 		if (note.type !== 0 && note.type !== 3) continue;
 		if (Math.abs(note.pos - touch.newLane) >= laneHitRadius()) continue;
 		const timeDiff = nowTime - note.time;
-		const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
+		const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
 		if (!graded) {
 			const bad = OJ && OJ.TAP ? OJ.TAP.bad : 0.17;
 			if (Math.abs(timeDiff) <= bad) consumed = true;
@@ -322,14 +706,17 @@ let judgmentSPTimeout = null;
 
 function playNoteSE(note) {
 	try {
+		unlockHitSE();
 		let p = null;
-		if (note.type == 3) p = sppSE[sppSECursor = (sppSECursor + 1) % sppSELength];
+		if (note.isSkill) p = skillSE[skillSECursor = (skillSECursor + 1) % skillSELength];
+		else if (note.type == 3) p = sppSE[sppSECursor = (sppSECursor + 1) % sppSELength];
 		else if (note.type == 2) p = flickSE[flickSECursor = (flickSECursor + 1) % flickSELength];
 		else if (note.type == 1) p = segmentSE[segmentSECursor = (segmentSECursor + 1) % segmentSELength];
-		else if (note.isSkill) p = skillSE[skillSECursor = (skillSECursor + 1) % skillSELength];
 		else p = tapSE[tapSECursor = (tapSECursor + 1) % tapSELength];
 		if (!p) return;
-		p.currentTime = 0;
+		try {
+			p.currentTime = 0;
+		} catch (e2) {}
 		const play = p.play();
 		if (play && play.catch) play.catch(function () {});
 	} catch (e) {}
@@ -376,33 +763,40 @@ function addScore(note, judgment, fs) {
 		c = "amazing";
 		m = 1;
 		a = 10;
+		judgeCounts.amazing++;
 	}
 	else if (judgment == 4) {
 		c = "perfect";
 		m = 1;
 		a = 9;
+		judgeCounts.perfect++;
 	}
 	else if (judgment == 3) {
 		c = "great";
 		m = 0.8;
 		a = 5;
 		judgmentFS = fs;
+		judgeCounts.great++;
 	}
 	else if (judgment == 2) {
 		c = "good";
 		m = 0.5;
 		a = 1;
 		judgmentFS = fs;
+		judgeCounts.good++;
 	}
 	else {
 		combo = 0;
 		c = judgment == 1 ? "bad" : "miss";
 		judgmentFS = judgment == 1 ? fs : "";
+		if (judgment == 1) judgeCounts.bad++;
+		else judgeCounts.miss++;
 		vol -= 0.5 * [1, 0.5, 1, 0][note.type] / (10 + volSP);
 	}
 
 	if (judgment > 1) {
 		combo++;
+		if (combo > maxCombo) maxCombo = combo;
 		vol += 1.2 * m * [1, 0.5, 1, 5][note.type] / (totalCount - hasEnsembleNote * 9);
 		if (note.type == 3)
 			startEnsembleSuccess();
@@ -452,10 +846,19 @@ function addScore(note, judgment, fs) {
 
 	{
 		const comboKind = judgment >= 5 ? "amazing" : judgment >= 4 ? "perfect" : "normal";
-		renderComboDigits(combo, comboKind);
+		if (combo > 0) {
+			renderComboDigits(combo, comboKind);
+			setComboVisible(true);
+		} else {
+			setComboVisible(false);
+		}
 	}
-	$("#combo").removeClass("beat")[["show", "hide"][+!combo]]();
-	$("#combo").addClass("beat");
+	const comboEl = document.getElementById("combo");
+	if (comboEl) {
+		comboEl.classList.remove("beat");
+		void comboEl.offsetWidth;
+		if (combo > 0) comboEl.classList.add("beat");
+	}
 
 	$("#judgment").removeClass("amazing perfect great good bad miss beat2").show();
 	$("#judgment").addClass("beat2 official-judge " + c).attr("data-judge", w);
@@ -474,9 +877,8 @@ function startEnsembleTime() {
 	$("#ens_gauge").show();
 	$("#ensemble_sp")[["show", "hide"][+!ensSP]]();
 	$(".lane-pad").addClass("ensemble-glow");
-	$("#line > path").each(function() {
-		this.setAttribute("stroke", "#ff9");
-	});
+	setJudgmentArc(true);
+	applyJudgeLinePads(true);
 	ensemble = 0;
 }
 
@@ -492,9 +894,8 @@ function endEnsembleTime(resetEnsemble) {
 	$("#ensemble_sp, #ens_gauge").hide();
 	$(".ui, #menu_btn").removeClass("hide-ui");
 	$(".lane-pad").removeClass("ensemble-glow");
-	$("#line > path").each(function() {
-		this.setAttribute("stroke", "#fff");
-	});
+	setJudgmentArc(false);
+	applyJudgeLinePads(false);
 	if (resetEnsemble)
 		ensemble = -Infinity;
 }
@@ -604,7 +1005,7 @@ function mainLoop(t1) {
 					if (isOnLaneNormal) {
 						if (note.type == 0 || note.type == 3) {
 							if (hasFlickOrTap) continue;
-							const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
+							const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
 							if (graded) {
 								addScore(note, graded.judgment, graded.fs);
 								hasFlickOrTap = true;
@@ -627,7 +1028,7 @@ function mainLoop(t1) {
 
 						const graded =
 							OJ && OJ.gradeFlick
-								? OJ.gradeFlick(timeDiff)
+								? OJ.gradeFlick(timeDiff, judgeOpts())
 								: null;
 						if (graded) {
 							addScore(note, graded.judgment, graded.fs);
@@ -635,7 +1036,7 @@ function mainLoop(t1) {
 						}
 					}
 					else if (note.type == 1 && isOnLaneNormal) {
-						const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff) : null;
+						const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
 						if (touch.phase == 2) {
 							if (graded && graded.judgment >= 2)
 								addScore(note, graded.judgment, graded.fs);
@@ -789,7 +1190,21 @@ function mainLoop(t1) {
 		holdSE.each(function() {this.pause();});
 
     let renderTime = performance.now() - t1;
-    if (stopTime > nowTime - offset - songChartOffset) {
+	const audioT = nowTime - offset - songChartOffset;
+	let mediaEnded = false;
+	try {
+		const vs = activeVideoSource();
+		const el =
+			document.getElementById("local_audio") ||
+			document.getElementById("local_video");
+		if (el && el.ended) mediaEnded = true;
+		else if (vs && vs.player && typeof vs.player.getDuration === "function") {
+			const dur = +vs.player.getDuration() || 0;
+			if (dur > 0 && audioT >= dur - 0.05) mediaEnded = true;
+		}
+	} catch (e) {}
+
+    if (!mediaEnded && stopTime > audioT) {
         //asTimeout = requestAnimationFrame(mainLoop);
         asTimeout = setTimeout(mainLoop, renderTime < 940 / 60 ? 1000 / 60 - renderTime : 1);
 
@@ -831,6 +1246,37 @@ function syncStopTimeWithMedia() {
 }
 window.syncStopTimeWithMedia = syncStopTimeWithMedia;
 
+function hideLiveResult() {
+	const modal = document.getElementById("live_result_modal");
+	if (modal) modal.classList.add("hidden");
+}
+
+function showLiveResult() {
+	if (liveResultShown) return;
+	liveResultShown = true;
+	try {
+		const early = document.getElementById("live_chart_end_modal");
+		if (early) early.classList.add("hidden");
+	} catch (e) {}
+	const modal = document.getElementById("live_result_modal");
+	if (!modal) return;
+	const set = (id, text) => {
+		const el = document.getElementById(id);
+		if (el) el.textContent = text;
+	};
+	set("live_result_score", String(score | 0));
+	set("live_result_combo", String(maxCombo | 0));
+	set("live_result_amazing", String(judgeCounts.amazing | 0));
+	set("live_result_perfect", String(judgeCounts.perfect | 0));
+	set("live_result_great", String(judgeCounts.great | 0));
+	set("live_result_good", String(judgeCounts.good | 0));
+	set("live_result_bad", String(judgeCounts.bad | 0));
+	set("live_result_miss", String(judgeCounts.miss | 0));
+	const amRow = document.getElementById("live_result_amazing_row");
+	if (amRow) amRow.style.display = isChallenge ? "" : "none";
+	modal.classList.remove("hidden");
+}
+
 function stopLoop(manual) {
 	clearTimeout(asTimeout);
 	asTimeout = null;
@@ -842,9 +1288,10 @@ function stopLoop(manual) {
 		this.pause();
 	});
 	fpsShow.hide();
+	setComboVisible(false);
 
-	if (!manual) {
-	}
+	if (!manual) showLiveResult();
+	else hideLiveResult();
 }
 
 function applyPlayerState(state) {
@@ -1119,6 +1566,13 @@ $("#close_menu").on("click", function() {
 		showVoltage(vol = 0.2);
 		showEnsembleGauge(ensemble = -Infinity);
 		combo = 0;
+		maxCombo = 0;
+		judgeCounts = { amazing: 0, perfect: 0, great: 0, good: 0, bad: 0, miss: 0 };
+		liveResultShown = false;
+		hideLiveResult();
+		setComboVisible(false);
+		unlockHitSE();
+		setHitSEVolume(+$("#volume").val());
 		notePassed = 0;
 		skills = [];
 		headCursor = -1;
@@ -1144,7 +1598,7 @@ $("#close_menu").on("click", function() {
 		$("#menu").hide();
 		document.body.classList.remove("lobby-open", "lobby-settings-open");
 		renderComboDigits(0, "normal");
-		$("#combo").hide();
+		setComboVisible(false);
 		syncStopTimeWithMedia();
 		const vs = activeVideoSource();
 		if (vs && vs.player) {
@@ -1169,15 +1623,16 @@ $("#menu_btn").on("click", function() {
 		const modal = document.getElementById("live_chart_end_modal");
 		if (modal) modal.classList.add("hidden");
 	} catch (e) {}
+	hideLiveResult();
 	$("#menu").show();
 	stopLoop(true);
-	$("#combo").hide();
+	setComboVisible(false);
 	scoreUp.removeClass("in-effect");
 	endEnsembleTime(true);
 });
 // 本地工具默认进大厅；不要像原版播放器那样启动就弹出播放设置（会闪一帧）
 stopLoop(true);
-$("#combo").hide();
+setComboVisible(false);
 $("#menu").hide();
 
 $("#setting_yt").on("submit", function(e) {
@@ -1230,9 +1685,43 @@ $("#note_size").on("input", function() {
 	document.documentElement.style.setProperty("--note-size", noteSize = this.value / 100);
 });
 
+$("#note_skin").on("change", function () {
+	applyNoteSkin(this.value);
+	if (numLanes) loadJudgmentLine(numLanes);
+});
+
+$("#judge_line").on("change", function () {
+	applyJudgeLineStyle(this.value);
+});
+
+buildNoteSkinGallery();
+updateNoteSkinPreview((document.getElementById("note_skin") || {}).value || "a");
+updateJudgeLinePreview((document.getElementById("judge_line") || {}).value || "a");
+applyJudgeLineStyle((document.getElementById("judge_line") || {}).value || "a");
+
+$("#se_pack").on("change", function () {
+	applySePack(this.value);
+});
+
+$("#se_pack_preview").on("click", function () {
+	unlockHitSE();
+	const p = tapSE && tapSE[0];
+	if (!p) return;
+	try {
+		p.currentTime = 0;
+	} catch (e) {}
+	const play = p.play();
+	if (play && play.catch) play.catch(function () {});
+});
+
 $("#volume").on("input", function() {
+	setHitSEVolume(this.value);
 	if (VideoSource)
 		VideoSource.player.setVolume(this.value);
+});
+
+$(document).on("pointerdown keydown", function () {
+	unlockHitSE();
 });
 
 $("#total_str").on("input", function() {

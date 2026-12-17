@@ -24,6 +24,38 @@
   flex: 1;
 }
 
+.editor-ens-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(140, 210, 255, 0.15);
+  background: rgba(10, 28, 40, 0.9);
+  font-size: 12px;
+  color: #c5d6ea;
+}
+
+.editor-ens-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-ens-bar input[type="number"] {
+  width: 88px;
+}
+
+.editor-ens-lab {
+  font-weight: 600;
+  color: #9fe7ff;
+}
+
+.editor-ens-hint {
+  opacity: 0.75;
+  font-size: 11px;
+}
+
 .editor-snap-lab {
   font-size: 12px;
   color: #c5d6ea;
@@ -85,10 +117,6 @@
   min-width: 160px;
 }
 
-.editor-onset-lab {
-  min-width: 120px;
-}
-
 .editor-tools {
   display: flex;
   flex-wrap: wrap;
@@ -141,14 +169,6 @@
   padding: 3px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   color: #c5d6ea;
-}
-
-.hint-dot {
-  fill: #c78bff;
-  stroke: #fff;
-  stroke-width: 1;
-  cursor: pointer;
-  opacity: 0.9;
 }
 
 .playhead-line {
@@ -239,39 +259,6 @@
   opacity: 0.7;
 }
 
-@keyframes editor-rec-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
-  }
-}
-
-#btn_editor_rec.rec-on {
-  background: #c22;
-  color: #fff;
-  border-color: #f55;
-  box-shadow: 0 0 8px rgba(255, 80, 80, 0.5);
-  animation: editor-rec-blink 1s infinite;
-}
-
-.editor-rec-toast {
-  position: absolute;
-  left: 50%;
-  bottom: 56px;
-  transform: translateX(-50%);
-  z-index: 30;
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: rgba(44, 50, 66, 0.95);
-  border: 1px solid #3fd0c9;
-  color: #fff;
-  font-size: 13px;
-  pointer-events: none;
-}
-
 #editor_grid {
   position: relative;
   margin: 8px;
@@ -308,40 +295,30 @@
   stroke-linecap: round;
 }
 
-.note-dot {
-  fill: #3fd0c9;
-  stroke: #fff;
+.note-node {
+  cursor: pointer;
+}
+
+.note-node .note-skin {
+  pointer-events: none;
+  image-rendering: auto;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
+.note-node .note-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.note-node:hover .note-hit {
+  stroke: rgba(255, 255, 255, 0.35);
   stroke-width: 1.5;
 }
 
-.note-dot.type-3,
-.note-dot.type-8 {
-  fill: #ffb347;
-}
-
-.note-dot.type-6 {
-  fill: #c78bff;
-}
-
-.note-dot.type-4,
-.note-dot.type-7 {
-  fill: #6ef0b0;
-}
-
-.note-dot.type-5 {
-  fill: #ff8f9a;
-}
-
-.note-lab {
-  fill: #071018;
-  font-size: 11px;
-  font-weight: 700;
-  pointer-events: none;
-}
-
-.note-node.selected .note-dot {
+.note-node.selected .note-hit {
   stroke: #fff;
-  stroke-width: 3;
+  stroke-width: 2.5;
+  fill: rgba(63, 208, 201, 0.18);
 }
 
 #editor_json {

@@ -1,0 +1,14 @@
+{
+  "id": "notese_2fa887e7e7da",
+  "label": "NoteSE/2fa887e7e7da",
+  "cues": [
+    "segment.wav",
+    "spp.wav",
+    "flick.wav",
+    "hold.wav",
+    "tap.wav",
+    "skill.wav"
+  ],
+  "n_hca": 8,
+  "acb_size": 401312
+}

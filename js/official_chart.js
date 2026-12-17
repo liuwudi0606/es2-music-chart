@@ -32,10 +32,15 @@
 		return (+laneCount || 15) >= 15;
 	}
 
+	/** 6 键平铺：Lane 0..5，中心 2.5（pos -2.5..2.5） */
+	function flatCenter(laneCount) {
+		return +laneCount === 6 ? 2.5 : centerLane(laneCount);
+	}
+
 	function toPos(lane, laneCount) {
 		const c = centerLane(laneCount);
 		if (!usesArcLanes(laneCount)) {
-			return Math.round((+lane - c) * 4) / 4;
+			return Math.round((+lane - flatCenter(laneCount)) * 4) / 4;
 		}
 		const raw = (+lane - c) / 2;
 		return Math.round(raw * 4) / 4;
@@ -43,12 +48,13 @@
 
 	function fromPos(pos, laneCount) {
 		const c = centerLane(laneCount);
-		if (!usesArcLanes(laneCount)) return Math.round(c + (+pos));
+		if (!usesArcLanes(laneCount)) return Math.round(flatCenter(laneCount) + (+pos));
 		return Math.round(c + (+pos) * 2);
 	}
 
 	function inferLanes(notes, laneCount) {
 		const lc = +laneCount || 15;
+		if (lc === 6) return 6;
 		if (lc <= 9) return lc === 9 ? 9 : 7;
 		const c = centerLane(lc);
 		let maxAbs = 0;
@@ -144,9 +150,33 @@
 
 			if (typ === 5) {
 				const t = time;
-				ensembleStart = Math.max(0, t - 8);
+				// 官方窗口在 LiveSceneInformation（毫秒），不在 Note 上；见 官方谱面逻辑参考.md
+				const startMs = chart.EnsembleTimeStartTime != null ? +chart.EnsembleTimeStartTime : null;
+				const endMs = chart.EnsembleTimeEndTime != null ? +chart.EnsembleTimeEndTime : null;
+				const successMs =
+					chart.EnsembleTimeSuccessEndTime != null ? +chart.EnsembleTimeSuccessEndTime : null;
+				let inferredEndMs = null;
+				for (const m of notesIn) {
+					const mt = +m.Time;
+					if (mt > +n.Time && +m.Type !== 5) {
+						if (inferredEndMs == null || mt < inferredEndMs) inferredEndMs = mt;
+					}
+				}
 				ensembleNote = t;
-				ensembleEnd = t + 0.5;
+				ensembleStart = Math.max(
+					0,
+					startMs != null && !Number.isNaN(startMs) ? msToSec(startMs) : t - 8
+				);
+				const endSec =
+					endMs != null && !Number.isNaN(endMs)
+						? msToSec(endMs)
+						: inferredEndMs != null
+							? msToSec(inferredEndMs)
+							: t + 5;
+				const successSec =
+					successMs != null && !Number.isNaN(successMs) ? msToSec(successMs) : endSec;
+				// Live 演出段用成功终点（更长）；灌槽仍只用 [start, note)
+				ensembleEnd = Math.max(endSec, successSec, t + 0.05);
 				hasEnsembleNote = true;
 				pushNote({
 					time: t,

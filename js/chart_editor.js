@@ -1,6 +1,6 @@
 /**
  * 官方 Chart JSON 可视化编辑器
- * 参考 ESM谱面编辑器：Undo/Redo、BGM 对齐、鼓点 onset、快捷键、QC
+ * 参考 ESM谱面编辑器：Undo/Redo、BGM 对齐、键数切换、官方皮肤、音效跟随、快捷键、QC
  */
 (function () {
 	const PX_PER_MS = 0.12;
@@ -13,6 +13,7 @@
 		{ id: "flickD", type: 8, flick: 2, label: "下滑", key: "5" },
 		{ id: "skill", type: 6, flick: 0, label: "技能", key: "6" },
 		{ id: "long", type: 4, flick: 0, label: "长条", key: "7" },
+		{ id: "ensemble", type: 5, flick: 0, label: "特殊演出", key: "9" },
 		{ id: "erase", type: 0, flick: 0, label: "橡皮", key: "8" }
 	];
 
@@ -22,26 +23,41 @@
 	let longHeadId = null;
 	let selectedIds = new Set();
 	let onPlay = null;
+	let onSave = null;
 	let baselineJson = "";
 	let leaveCallback = null;
 	let undoStack = [];
 	let redoStack = [];
 	let suppressHistory = false;
-	let hintTimes = []; // seconds
 	let bgmUrl = null;
 	let playheadRaf = 0;
 	/** 音频 currentTime(ms) - audioOffsetMs = 谱面 Time */
 	let audioOffsetMs = 0;
 	let arcOn = true;
 	let pvWindow = 1.8;
-	let recOn = false;
-	let recCompMs = 0;
+	/** 键数（6/7/9）：决定编辑网格列数与 chart.LaneCount */
+	let forcedKeyCount = 9;
+	/** 上一次播放头扫过的谱面时间(ms)；null=需重新定位（暂停/拖动/载入后不补发音效） */
+	let lastSeCrossMs = null;
 
-	const REC_KEYS = {
-		4: ["KeyD", "KeyF", "KeyJ", "KeyK"],
-		7: ["KeyS", "KeyD", "KeyF", "KeyJ", "KeyK", "KeyL", "Semicolon"],
-		9: ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL"]
+	const NOTE_SKIN_DIR = "assets/official_notes/";
+	/** 官方皮肤 PNG：w/h 为原图尺寸，渲染时统一缩放到 SKIN_BASE 宽 */
+	const NOTE_SKINS = {
+		tap: { file: "notes_a_tap.png", w: 171, h: 170 },
+		swipeLeft: { file: "notes_a_swipe_left.png", w: 162, h: 138 },
+		swipeRight: { file: "notes_a_swipe_right.png", w: 161, h: 138 },
+		swipeTop: { file: "notes_a_swipe_top.png", w: 158, h: 184 },
+		swipeBottom: { file: "notes_a_swipe_bottom.png", w: 160, h: 186 },
+		skill: { file: "notes_a_skill.png", w: 189, h: 188 },
+		longtap: { file: "notes_a_longtap.png", w: 171, h: 170 },
+		longtapSub: { file: "notes_a_longtap_sub.png", w: 105, h: 107 },
+		dia: { file: "notes_a_dia.png", w: 194, h: 193 }
 	};
+	const SKIN_BASE = 40;
+
+	const SE_POOL_SIZE = 6;
+	const sePools = { tap: null, flick: null };
+	const seCursor = { tap: 0, flick: 0 };
 
 	const els = {};
 
@@ -64,17 +80,15 @@
 		els.bgmFile = $("#editor_bgm_file");
 		els.bgmTime = $("#editor_bgm_time");
 		els.audioOffset = $("#editor_audio_offset");
-		els.hintChk = $("#editor_hint_chk");
-		els.onsetSens = $("#editor_onset_sens");
+		els.keyCount = $("#editor_key_count");
 		els.arcChk = $("#editor_arc_chk");
 		els.previewBox = $("#editor_preview_box");
 		els.ringCv = $("#editor_ring_cv");
 		els.pvWin = $("#editor_pv_win");
 		els.pvWinTxt = $("#editor_pv_win_txt");
-		els.recBtn = $("#btn_editor_rec");
-		els.recComp = $("#editor_rec_comp");
-		els.recKeymap = $("#editor_rec_keymap");
-		els.recToast = $("#editor_rec_toast");
+		els.ensStart = $("#editor_ens_start");
+		els.ensEnd = $("#editor_ens_end");
+		els.ensSuccess = $("#editor_ens_success");
 	}
 
 	function arcYOff(colIdx, laneCount) {
@@ -94,36 +108,6 @@
 		};
 	}
 
-	function lanePosIndex(lane) {
-		const lanes = laneIndices();
-		return lanes.indexOf(+lane);
-	}
-
-	function keyCodeToLane(code) {
-		const n = playLanes();
-		const mode = (els.recKeymap && els.recKeymap.value) || String(n >= 9 ? 9 : n >= 7 ? 7 : 4);
-		const keys = REC_KEYS[mode] || REC_KEYS[9];
-		const idx = keys.indexOf(code);
-		if (idx < 0) return null;
-		const lanes = laneIndices();
-		if (keys.length >= lanes.length) {
-			const t = idx / Math.max(1, keys.length - 1);
-			return lanes[Math.round(t * (lanes.length - 1))];
-		}
-		const start = Math.floor((lanes.length - keys.length) / 2);
-		return lanes[start + idx];
-	}
-
-	function showRecToast(text) {
-		if (!els.recToast) return;
-		els.recToast.hidden = false;
-		els.recToast.textContent = text;
-		clearTimeout(showRecToast._h);
-		showRecToast._h = setTimeout(() => {
-			els.recToast.hidden = true;
-		}, 400);
-	}
-
 	function snapshotJson() {
 		return JSON.stringify(chart || {});
 	}
@@ -132,19 +116,27 @@
 		return JSON.parse(snapshotJson());
 	}
 
+	/** 历史条目带键数：7/9 键同为 LaneCount 15，无法仅靠 chart 还原 */
+	function historyEntry() {
+		return { json: snapshotJson(), keys: forcedKeyCount };
+	}
+
 	function pushHistory() {
 		if (suppressHistory || !chart) return;
-		undoStack.push(snapshotJson());
+		undoStack.push(historyEntry());
 		if (undoStack.length > 80) undoStack.shift();
 		redoStack = [];
 	}
 
-	function restoreFrom(json) {
+	function restoreFrom(entry) {
 		suppressHistory = true;
 		try {
-			chart = JSON.parse(json);
+			chart = JSON.parse(entry.json);
+			forcedKeyCount = entry.keys;
+			syncKeyCountSelect();
 			longHeadId = null;
 			selectedIds.clear();
+			lastSeCrossMs = null;
 			renderTools();
 			renderGrid();
 			renderQc();
@@ -155,14 +147,14 @@
 
 	function undo() {
 		if (!undoStack.length) return;
-		redoStack.push(snapshotJson());
+		redoStack.push(historyEntry());
 		restoreFrom(undoStack.pop());
 		setStatus("已撤销", true);
 	}
 
 	function redo() {
 		if (!redoStack.length) return;
-		undoStack.push(snapshotJson());
+		undoStack.push(historyEntry());
 		restoreFrom(redoStack.pop());
 		setStatus("已重做", true);
 	}
@@ -207,6 +199,7 @@
 		a.click();
 		URL.revokeObjectURL(a.href);
 		markClean();
+		if (typeof onSave === "function") onSave(chart);
 		setStatus("已导出 JSON（视为已保存）", true);
 	}
 
@@ -231,22 +224,98 @@
 	}
 
 	function playLanes() {
-		return window.OfficialChart.inferLanes(chart.Notes, chart.LaneCount);
+		return forcedKeyCount;
+	}
+
+	/** 键数 → LaneCount：6 键平铺 6 轨（0..5），7/9 键沿用 15 轨奇数间隔 */
+	function laneCountForKeys(n) {
+		return n === 6 ? 6 : 15;
+	}
+
+	/** 按当前 chart.LaneCount 与键数算出各列对应的 Lane */
+	function lanesFor(keys, laneCount) {
+		const lc = +laneCount || 15;
+		const out = [];
+		if (lc >= 15) {
+			const c = Math.floor(lc / 2);
+			const half = (keys - 1) / 2;
+			for (let i = -half; i <= half; i++) out.push(c + i * 2);
+		} else {
+			const start = Math.max(0, Math.floor((lc - keys) / 2));
+			for (let i = 0; i < keys; i++) out.push(start + i);
+		}
+		return out;
 	}
 
 	function laneIndices() {
-		const n = playLanes();
-		const lc = +chart.LaneCount || 15;
-		const c = Math.floor(lc / 2);
-		const out = [];
-		if (lc >= 15) {
-			const half = (n - 1) / 2;
-			for (let i = -half; i <= half; i++) out.push(c + i * 2);
-		} else {
-			const half = (n - 1) / 2;
-			for (let i = -half; i <= half; i++) out.push(c + i);
+		return lanesFor(forcedKeyCount, chart.LaneCount);
+	}
+
+	function syncKeyCountSelect() {
+		if (!els.keyCount) return;
+		const v = String(forcedKeyCount);
+		if (!Array.from(els.keyCount.options).some((o) => o.value === v)) {
+			const o = document.createElement("option");
+			o.value = v;
+			o.textContent = v + "键";
+			els.keyCount.appendChild(o);
 		}
-		return out;
+		els.keyCount.value = v;
+	}
+
+	/** 从谱面推断键数（载入 / 应用 JSON 后）。空谱且 LaneCount≥15 时保持当前选择 */
+	function inferKeyCount(c) {
+		const lc = +c.LaneCount || 15;
+		if (lc <= 6) return 6;
+		if (lc < 15) return window.OfficialChart.inferLanes(c.Notes, lc);
+		if (!c.Notes || !c.Notes.length) return forcedKeyCount === 6 ? 9 : forcedKeyCount;
+		return window.OfficialChart.inferLanes(c.Notes, lc);
+	}
+
+	/** 切换键数：改 LaneCount、把已有音符按相对位置重映射，并重绘网格 */
+	function setKeyCount(n, opts) {
+		n = +n;
+		if (!(n >= 2 && n <= 15)) return;
+		opts = opts || {};
+		if (!chart) {
+			forcedKeyCount = n;
+			syncKeyCountSelect();
+			return;
+		}
+		const newLc = laneCountForKeys(n);
+		if (n === forcedKeyCount && newLc === (+chart.LaneCount || 15)) {
+			syncKeyCountSelect();
+			return;
+		}
+		if (!opts.silent) pushHistory();
+		const oldLanes = laneIndices();
+		const newLanes = lanesFor(n, newLc);
+		const nOld = oldLanes.length;
+		const nNew = newLanes.length;
+		for (const note of chart.Notes) {
+			let idx = oldLanes.indexOf(+note.Lane);
+			if (idx < 0) {
+				let bd = Infinity;
+				oldLanes.forEach((l, i) => {
+					const d = Math.abs(l - +note.Lane);
+					if (d < bd) {
+						bd = d;
+						idx = i;
+					}
+				});
+			}
+			const off = idx - (nOld - 1) / 2;
+			let ni = Math.round(off + (nNew - 1) / 2);
+			ni = Math.max(0, Math.min(nNew - 1, ni));
+			note.Lane = newLanes[ni];
+		}
+		chart.LaneCount = newLc;
+		forcedKeyCount = n;
+		syncKeyCountSelect();
+		longHeadId = null;
+		renderGrid();
+		renderQc();
+		setStatus("已切换为 " + n + " 键（LaneCount " + newLc + "）", true);
 	}
 
 	function setStatus(msg, ok) {
@@ -278,45 +347,85 @@
 				tool = t.id;
 				longHeadId = null;
 				renderTools();
-				setStatus(t.id === "long" ? "长条：先点头，再点子点" : "工具：" + t.label, true);
+				if (t.id === "long") setStatus("长条：先点头，再点子点", true);
+				else if (t.id === "ensemble")
+					setStatus("特殊演出：点放 Type5；下方可改 Start/End/SuccessEnd（毫秒）", true);
+				else setStatus("工具：" + t.label, true);
 			};
 			els.toolRow.appendChild(b);
 		});
 	}
 
-	function noteLabel(n) {
+	/** 音符类型 → 官方皮肤 */
+	function skinForNote(n) {
 		const t = +n.Type;
-		if (t === 6) return "S";
-		if (t === 3) return +n.FlickDirection === 2 ? "R" : "L";
-		if (t === 8) return +n.FlickDirection === 2 ? "D" : "U";
-		if (t === 4) return "H";
-		if (t === 7 || t === 2) return "·";
-		if (t === 5) return "!";
-		return "O";
+		const fd = +n.FlickDirection;
+		if (t === 6) return NOTE_SKINS.skill;
+		if (t === 3) return fd === 2 ? NOTE_SKINS.swipeRight : NOTE_SKINS.swipeLeft;
+		if (t === 8) return fd === 2 ? NOTE_SKINS.swipeBottom : NOTE_SKINS.swipeTop;
+		if (t === 4) return NOTE_SKINS.longtap;
+		if (t === 7 || t === 2) return NOTE_SKINS.longtapSub;
+		if (t === 5) return NOTE_SKINS.dia;
+		return NOTE_SKINS.tap;
+	}
+
+	function ensureSePools() {
+		if (sePools.tap) return;
+		["tap", "flick"].forEach((k) => {
+			const pool = [];
+			for (let i = 0; i < SE_POOL_SIZE; i++) {
+				const a = new Audio("se/" + k + ".wav");
+				a.preload = "auto";
+				pool.push(a);
+			}
+			sePools[k] = pool;
+		});
+	}
+
+	function playSe(kind) {
+		ensureSePools();
+		const pool = sePools[kind];
+		if (!pool) return;
+		const a = pool[seCursor[kind] % pool.length];
+		seCursor[kind]++;
+		try {
+			a.currentTime = 0;
+			const p = a.play();
+			if (p && p.catch) p.catch(() => {});
+		} catch (e) {}
+	}
+
+	/** BGM 播放时，播放头扫过音符 Time 则触发一次音效；同一帧同类只响一次 */
+	function fireNoteSe(curMs) {
+		if (!chart || !els.bgmAudio || els.bgmAudio.paused) {
+			lastSeCrossMs = null;
+			return;
+		}
+		if (lastSeCrossMs == null || curMs < lastSeCrossMs || curMs - lastSeCrossMs > 400) {
+			lastSeCrossMs = curMs;
+			return;
+		}
+		const prev = lastSeCrossMs;
+		let tap = false;
+		let flick = false;
+		for (const n of chart.Notes) {
+			const t = +n.Time;
+			if (t <= prev || t > curMs) continue;
+			const typ = +n.Type;
+			if (typ === 5) continue;
+			if (typ === 3 || typ === 8) flick = true;
+			else tap = true;
+		}
+		lastSeCrossMs = curMs;
+		if (tap) playSe("tap");
+		if (flick) playSe("flick");
 	}
 
 	function maxTime() {
 		let m = 8000;
 		for (const n of chart.Notes) m = Math.max(m, +n.Time || 0);
-		if (hintTimes.length) m = Math.max(m, Math.ceil(hintTimes[hintTimes.length - 1] * 1000));
 		if (els.bgmAudio && els.bgmAudio.duration) m = Math.max(m, Math.ceil(els.bgmAudio.duration * 1000 - audioOffsetMs));
 		return m + 4000;
-	}
-
-	function nearestHintMs(ms) {
-		if (!hintTimes.length) return null;
-		const t = ms / 1000;
-		let best = hintTimes[0];
-		let bd = Math.abs(best - t);
-		for (let i = 1; i < hintTimes.length; i++) {
-			const d = Math.abs(hintTimes[i] - t);
-			if (d < bd) {
-				bd = d;
-				best = hintTimes[i];
-			}
-		}
-		const tol = Math.max(0.04, snapMs / 1000);
-		return bd <= tol ? Math.round(best * 1000) : null;
 	}
 
 	function renderGrid() {
@@ -366,22 +475,6 @@
 			svg.appendChild(path);
 		}
 
-		if (els.hintChk && els.hintChk.checked) {
-			hintTimes.forEach((sec) => {
-				const y = sec * 1000 * PX_PER_MS + arcYOff(Math.floor(lanes.length / 2), lanes.length);
-				const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-				c.setAttribute("cx", 20);
-				c.setAttribute("cy", y);
-				c.setAttribute("r", 5);
-				c.setAttribute("class", "hint-dot");
-				c.addEventListener("click", (e) => {
-					e.stopPropagation();
-					placeAt(lanes[Math.floor(lanes.length / 2)], Math.round(sec * 1000), true);
-				});
-				svg.appendChild(c);
-			});
-		}
-
 		const byParent = new Map();
 		for (const n of chart.Notes) {
 			if (n.ParentId) {
@@ -414,16 +507,24 @@
 			g.setAttribute("transform", `translate(${p.x}, ${p.y})`);
 			g.classList.add("note-node");
 			if (selectedIds.has(n.Id)) g.classList.add("selected");
-			const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-			c.setAttribute("r", 14);
-			c.setAttribute("class", "note-dot type-" + n.Type);
-			const tx = document.createElementNS("http://www.w3.org/2000/svg", "text");
-			tx.setAttribute("text-anchor", "middle");
-			tx.setAttribute("dominant-baseline", "central");
-			tx.setAttribute("class", "note-lab");
-			tx.textContent = noteLabel(n);
-			g.appendChild(c);
-			g.appendChild(tx);
+			// 选中描边 / 点击热区
+			const hit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+			hit.setAttribute("r", SKIN_BASE / 2 + 2);
+			hit.setAttribute("class", "note-hit");
+			g.appendChild(hit);
+			const skin = skinForNote(n);
+			const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+			const w = SKIN_BASE;
+			const h = Math.round((SKIN_BASE * skin.h) / skin.w);
+			img.setAttribute("href", NOTE_SKIN_DIR + skin.file);
+			img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", NOTE_SKIN_DIR + skin.file);
+			img.setAttribute("x", -w / 2);
+			img.setAttribute("y", -h / 2);
+			img.setAttribute("width", w);
+			img.setAttribute("height", h);
+			img.setAttribute("class", "note-skin");
+			img.setAttribute("preserveAspectRatio", "xMidYMid meet");
+			g.appendChild(img);
 			g.addEventListener("click", (e) => {
 				e.stopPropagation();
 				onNoteClick(n, e);
@@ -461,12 +562,11 @@
 		line.setAttribute("d", d || "M 0 0");
 		if (els.bgmTime && els.bgmAudio)
 			els.bgmTime.textContent = fmtAudioTime(els.bgmAudio.currentTime) + " / 谱面 " + ms + "ms";
+		fireNoteSe(ms);
 		drawPreview();
 	}
 
 	function snapTime(ms) {
-		const hinted = nearestHintMs(ms);
-		if (hinted != null) return hinted;
 		return Math.max(0, Math.round(ms / snapMs) * snapMs);
 	}
 
@@ -506,15 +606,15 @@
 		renderGrid();
 	}
 
-	function placeAt(lane, time, fromHint) {
+	function placeAt(lane, time) {
 		if (tool === "erase") {
 			const hit = chart.Notes.find((n) => +n.Lane === lane && Math.abs(n.Time - time) < snapMs);
 			if (hit) removeNotes([hit.Id]);
 			return;
 		}
 		const def = TOOLS.find((t) => t.id === tool) || TOOLS[0];
-		if (!def.type && !fromHint) return;
-		const use = fromHint ? TOOLS[0] : def;
+		if (!def.type) return;
+		const use = def;
 
 		pushHistory();
 		if (use.id === "long") {
@@ -528,11 +628,85 @@
 				longHeadId = null;
 				setStatus("长条完成", true);
 			}
+		} else if (use.id === "ensemble") {
+			const existing = chart.Notes.find((n) => +n.Type === 5);
+			if (existing) {
+				existing.Time = time;
+				existing.Lane = lane;
+				setStatus("已移动特殊演出键 → " + time + "ms（全谱仅一颗）", true);
+			} else {
+				// 官方 Type5 落在中心轨观感更好；仍尊重点击列
+				chart.Notes.push(makeNote(nextId(), 5, time, lane, 0, 0));
+				setStatus("已放特殊演出键；请设置 Start/End 毫秒窗", true);
+			}
+			ensureEnsembleDefaults(time);
+			syncEnsembleFields();
 		} else {
 			chart.Notes.push(makeNote(nextId(), use.type, time, lane, use.flick, 0));
 		}
 		renderGrid();
 		renderQc();
+	}
+
+	/** 官方窗口在 LiveSceneInformation；本地 Chart 用同名字段存毫秒 */
+	function ensureEnsembleDefaults(noteMs) {
+		const t = +noteMs;
+		if (chart.EnsembleTimeStartTime == null) chart.EnsembleTimeStartTime = Math.max(0, t - 8000);
+		if (chart.EnsembleTimeEndTime == null) {
+			let next = null;
+			for (const n of chart.Notes) {
+				if (+n.Type === 5) continue;
+				const mt = +n.Time;
+				if (mt > t && (next == null || mt < next)) next = mt;
+			}
+			chart.EnsembleTimeEndTime = next != null ? next : t + 5000;
+		}
+		if (chart.EnsembleTimeSuccessEndTime == null)
+			chart.EnsembleTimeSuccessEndTime = chart.EnsembleTimeEndTime;
+	}
+
+	function syncEnsembleFields() {
+		const n5 = chart && chart.Notes && chart.Notes.find((n) => +n.Type === 5);
+		if (els.ensStart) els.ensStart.value = chart.EnsembleTimeStartTime != null ? chart.EnsembleTimeStartTime : "";
+		if (els.ensEnd) els.ensEnd.value = chart.EnsembleTimeEndTime != null ? chart.EnsembleTimeEndTime : "";
+		if (els.ensSuccess)
+			els.ensSuccess.value = chart.EnsembleTimeSuccessEndTime != null ? chart.EnsembleTimeSuccessEndTime : "";
+		if (n5 && els.meta) {
+			const s = +chart.EnsembleTimeStartTime;
+			const e = +chart.EnsembleTimeEndTime;
+			if (!Number.isNaN(s) && !Number.isNaN(e) && e > s) {
+				const cnt = chart.Notes.filter((n) => {
+					const t = +n.Time;
+					return t >= s && t < +n5.Time && +n.Type !== 5;
+				}).length;
+				setStatus(
+					`特殊演出窗 ${s}→${e}ms（成功至 ${chart.EnsembleTimeSuccessEndTime}）；灌槽键约 ${cnt} 个`,
+					true
+				);
+			}
+		}
+	}
+
+	function applyEnsembleFieldsFromInputs() {
+		if (!chart) return;
+		const read = (el) => {
+			if (!el || el.value === "") return null;
+			const v = +el.value;
+			return Number.isFinite(v) ? Math.round(v) : null;
+		};
+		pushHistory();
+		const s = read(els.ensStart);
+		const e = read(els.ensEnd);
+		const u = read(els.ensSuccess);
+		if (s != null) chart.EnsembleTimeStartTime = s;
+		else delete chart.EnsembleTimeStartTime;
+		if (e != null) chart.EnsembleTimeEndTime = e;
+		else delete chart.EnsembleTimeEndTime;
+		if (u != null) chart.EnsembleTimeSuccessEndTime = u;
+		else delete chart.EnsembleTimeSuccessEndTime;
+		syncJson();
+		renderQc();
+		syncEnsembleFields();
 	}
 
 	function makeNote(id, type, time, lane, flick, parent) {
@@ -588,6 +762,22 @@
 		);
 		orphans.forEach((n) => extra.push("孤儿 ParentId Id=" + n.Id));
 
+		const ensNotes = chart.Notes.filter((n) => +n.Type === 5);
+		if (ensNotes.length > 1) extra.push("特殊演出键 " + ensNotes.length + " > 1");
+		if (ensNotes.length === 1) {
+			const t5 = +ensNotes[0].Time;
+			const s = chart.EnsembleTimeStartTime != null ? +chart.EnsembleTimeStartTime : null;
+			const e = chart.EnsembleTimeEndTime != null ? +chart.EnsembleTimeEndTime : null;
+			const u = chart.EnsembleTimeSuccessEndTime != null ? +chart.EnsembleTimeSuccessEndTime : null;
+			if (s == null || e == null) extra.push("特殊演出已放键，但未设 EnsembleTimeStart/End（毫秒）");
+			else if (!(s < t5 && t5 <= e)) extra.push("需满足 Start < Type5 ≤ End（当前 " + s + "/" + t5 + "/" + e + "）");
+			if (u != null && e != null && u < e) extra.push("SuccessEnd 应 ≥ End");
+			if (s != null && e != null) {
+				const mid = chart.Notes.filter((n) => +n.Time > t5 && +n.Time < e && +n.Type !== 5);
+				if (mid.length) extra.push("Type5 与 End 之间不应有普通键（" + mid.length + "）");
+			}
+		}
+
 		const items = (r.errors || []).concat(extra);
 		if (!items.length) {
 			els.qc.innerHTML = `<div class="qc-ok">检查通过 · ${r.noteCount} 音 · 技能 ${r.skillCount}/5</div>`;
@@ -598,11 +788,17 @@
 			items.map((x) => `<div class="qc-item">${x}</div>`).join("");
 	}
 
-	function loadChart(obj) {
+	/** opts.keyCount：强制键数（如大厅新建原创谱），否则按 LaneCount / 音符推断 */
+	function loadChart(obj, opts) {
+		opts = opts || {};
 		chart = obj;
 		if (!Array.isArray(chart.Notes)) chart.Notes = [];
 		if (!chart.LaneCount) chart.LaneCount = 15;
 		if (!chart.SpeedChanges) chart.SpeedChanges = [];
+		if (opts.keyCount && !chart.Notes.length) chart.LaneCount = laneCountForKeys(+opts.keyCount);
+		forcedKeyCount = opts.keyCount ? +opts.keyCount : inferKeyCount(chart);
+		syncKeyCountSelect();
+		lastSeCrossMs = null;
 		longHeadId = null;
 		selectedIds.clear();
 		undoStack = [];
@@ -611,8 +807,9 @@
 		renderTools();
 		renderGrid();
 		renderQc();
+		syncEnsembleFields();
 		markClean();
-		setStatus("已载入官方谱 · " + (chart.Notes.length || 0) + " 音", true);
+		setStatus("已载入官方谱 · " + (chart.Notes.length || 0) + " 音 · " + forcedKeyCount + " 键", true);
 	}
 
 	function loadFromText(text) {
@@ -627,90 +824,6 @@
 		return chart;
 	}
 
-	function getBgmArrayBuffer() {
-		const file = els.bgmFile && els.bgmFile.files && els.bgmFile.files[0];
-		if (file) return file.arrayBuffer();
-		const src = els.bgmAudio && (els.bgmAudio.currentSrc || els.bgmAudio.src);
-		if (!src) return Promise.reject(new Error("请先加载 BGM（曲库音源或本地文件）"));
-		return fetch(src).then((r) => {
-			if (!r.ok) throw new Error("无法读取 BGM：" + src);
-			return r.arrayBuffer();
-		});
-	}
-
-	function analyzeOnsets() {
-		const btn = $("#btn_editor_onset");
-		if (btn) {
-			btn.disabled = true;
-			btn.textContent = "分析中…";
-		}
-		const sens = 1.7 - (+(els.onsetSens && els.onsetSens.value) || 6) * 0.1;
-		getBgmArrayBuffer()
-			.then((buf) => {
-				const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-				const ctx = new Offline(1, 1, 44100);
-				return ctx.decodeAudioData(buf);
-			})
-			.then((audioBuf) => {
-				const data = audioBuf.getChannelData(0);
-				const sr = audioBuf.sampleRate;
-				const hop = 512;
-				const win = 1024;
-				const nFrames = Math.floor((data.length - win) / hop);
-				const hann = new Float32Array(win);
-				for (let i = 0; i < win; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (win - 1));
-				const flux = new Float32Array(nFrames);
-				let prevMag = null;
-				for (let f = 0; f < nFrames; f++) {
-					const off = f * hop;
-					const mag = new Float32Array(win / 2);
-					for (let i = 0; i < win; i++) {
-						const s = data[off + i] * hann[i];
-						mag[i >> 1] += s * s;
-					}
-					let sum = 0;
-					if (prevMag) {
-						for (let i = 0; i < win / 2; i++) {
-							const d = mag[i] - prevMag[i];
-							if (d > 0) sum += d;
-						}
-					}
-					flux[f] = sum;
-					prevMag = mag;
-				}
-				const winAvg = 8;
-				const rawTimes = [];
-				for (let f = 1; f < nFrames - 1; f++) {
-					if (flux[f] <= flux[f - 1] || flux[f] <= flux[f + 1]) continue;
-					let avg = 0;
-					let cnt = 0;
-					for (let k = -winAvg; k <= winAvg; k++) {
-						const j = f + k;
-						if (j >= 0 && j < nFrames) {
-							avg += flux[j];
-							cnt++;
-						}
-					}
-					avg /= cnt;
-					if (flux[f] > avg * sens) {
-						const t = (f * hop + win / 2) / sr;
-						if (!rawTimes.length || t - rawTimes[rawTimes.length - 1] > 0.06) rawTimes.push(t);
-					}
-				}
-				hintTimes = rawTimes;
-				if (els.hintChk) els.hintChk.checked = true;
-				renderGrid();
-				setStatus("检测到 " + hintTimes.length + " 个鼓点；点击紫点可放 Tap，落键会吸附", true);
-			})
-			.catch((e) => setStatus("音频分析失败：" + (e.message || e), false))
-			.finally(() => {
-				if (btn) {
-					btn.disabled = false;
-					btn.textContent = "分析鼓点";
-				}
-			});
-	}
-
 	function loadBgmFromUrl(url, label) {
 		if (!els.bgmAudio || !url) return false;
 		if (bgmUrl) {
@@ -720,7 +833,7 @@
 		// 曲库相对路径 / blob 均可；勿再要求本地选文件
 		els.bgmAudio.src = url;
 		els.bgmAudio.load();
-		hintTimes = [];
+		lastSeCrossMs = null;
 		audioOffsetMs = 0;
 		if (els.audioOffset) els.audioOffset.value = "0";
 		setStatus("已挂载曲库 BGM：" + (label || url), true);
@@ -802,17 +915,21 @@
 		$("#btn_editor_bgm").onclick = () => els.bgmFile && els.bgmFile.click();
 		$("#btn_editor_bgm_play").onclick = toggleBgm;
 		$("#btn_editor_mark_t").onclick = markFirstBeat;
-		$("#btn_editor_onset").onclick = analyzeOnsets;
+		const ensApply = () => applyEnsembleFieldsFromInputs();
+		if (els.ensStart) els.ensStart.onchange = ensApply;
+		if (els.ensEnd) els.ensEnd.onchange = ensApply;
+		if (els.ensSuccess) els.ensSuccess.onchange = ensApply;
+		const ensBtn = $("#btn_editor_ens_apply");
+		if (ensBtn) ensBtn.onclick = ensApply;
 		if (els.arcChk)
 			els.arcChk.onchange = () => {
 				arcOn = !!els.arcChk.checked;
 				renderGrid();
 			};
-		if (els.recBtn) els.recBtn.onclick = toggleRec;
-		if (els.recComp)
-			els.recComp.onchange = () => {
-				recCompMs = +els.recComp.value || 0;
-			};
+		if (els.keyCount) {
+			syncKeyCountSelect();
+			els.keyCount.onchange = () => setKeyCount(+els.keyCount.value);
+		}
 		bindPreviewUi();
 		setPvWindow(1.8);
 
@@ -824,19 +941,24 @@
 				bgmUrl = URL.createObjectURL(f);
 				els.bgmAudio.src = bgmUrl;
 				els.bgmAudio.load();
-				hintTimes = [];
+				lastSeCrossMs = null;
 				setStatus("已加载 BGM：" + f.name, true);
 			};
 		}
 		if (els.audioOffset) {
 			els.audioOffset.onchange = () => {
 				audioOffsetMs = +els.audioOffset.value || 0;
+				lastSeCrossMs = null;
 				updatePlayhead();
 			};
 		}
-		if (els.hintChk) els.hintChk.onchange = () => renderGrid();
 		if (els.bgmAudio) {
 			els.bgmAudio.addEventListener("timeupdate", updatePlayhead);
+			["seeking", "seeked", "play", "playing", "pause", "ended"].forEach((ev) => {
+				els.bgmAudio.addEventListener(ev, () => {
+					lastSeCrossMs = null;
+				});
+			});
 			els.bgmAudio.addEventListener("pause", () => {
 				const b = $("#btn_editor_bgm_play");
 				if (b) b.textContent = "▶";
@@ -854,9 +976,18 @@
 				try {
 					pushHistory();
 					const obj = window.OfficialChart.parseOfficialText(els.json.value);
+					const prevLc = chart ? +chart.LaneCount || 15 : 0;
 					chart = obj;
 					if (!Array.isArray(chart.Notes)) chart.Notes = [];
 					if (!chart.LaneCount) chart.LaneCount = 15;
+					// LaneCount 没变时保留当前键数（仅在音符超出时放宽），避免 9 键谱被误判成 7 键
+					if (prevLc === +chart.LaneCount && prevLc >= 15) {
+						forcedKeyCount = Math.max(forcedKeyCount, inferKeyCount(chart));
+					} else {
+						forcedKeyCount = inferKeyCount(chart);
+					}
+					syncKeyCountSelect();
+					lastSeCrossMs = null;
 					longHeadId = null;
 					selectedIds.clear();
 					renderTools();
@@ -921,10 +1052,6 @@
 		}
 		if (typing) return;
 
-		if (recOn && recordPlace(e.code)) {
-			e.preventDefault();
-			return;
-		}
 		if (e.code === "Space") {
 			e.preventDefault();
 			toggleBgm();
@@ -1047,58 +1174,6 @@
 		drawPreview();
 	}
 
-	function toggleRec() {
-		if (recOn) stopRec();
-		else startRec();
-	}
-
-	function startRec() {
-		if (!els.bgmAudio || !els.bgmAudio.src) {
-			setStatus("请先加载 BGM 再录制", false);
-			return;
-		}
-		if (els.bgmAudio.paused) {
-			els.bgmAudio.play().catch(function () {});
-			loopPlayhead();
-			const b = $("#btn_editor_bgm_play");
-			if (b) b.textContent = "❚❚";
-		}
-		recOn = true;
-		if (els.recBtn) {
-			els.recBtn.classList.add("rec-on");
-			els.recBtn.textContent = "⏹ 停止录制";
-		}
-		setStatus("录制中：按键位落谱（当前工具决定音符类型）", true);
-	}
-
-	function stopRec() {
-		if (!recOn) return;
-		recOn = false;
-		if (els.recBtn) {
-			els.recBtn.classList.remove("rec-on");
-			els.recBtn.textContent = "🎙 录制";
-		}
-		setStatus("录制已停止", true);
-	}
-
-	function recordPlace(code) {
-		if (!recOn) return false;
-		const lane = keyCodeToLane(code);
-		if (lane == null) return false;
-		if (!els.bgmAudio || els.bgmAudio.paused) {
-			setStatus("BGM 未播放，无法录制", false);
-			return true;
-		}
-		const comp = +(els.recComp && els.recComp.value) || 0;
-		const ms = snapTime(Math.round(els.bgmAudio.currentTime * 1000 - audioOffsetMs + comp));
-		const prev = tool;
-		if (tool === "erase" || tool === "long") tool = "tap";
-		placeAt(lane, ms);
-		tool = prev;
-		showRecToast((code.replace("Key", "").replace("Semicolon", ";")) + " → Lane " + lane);
-		return true;
-	}
-
 	function bindPreviewUi() {
 		const btn = $("#btn_editor_preview");
 		if (btn)
@@ -1169,12 +1244,17 @@
 		init(opts) {
 			opts = opts || {};
 			onPlay = opts.onPlay || null;
+			onSave = opts.onSave || null;
 			bindDom();
 			bindButtons();
 			if (els.arcChk) arcOn = !!els.arcChk.checked;
-			loadChart(window.OfficialChart.emptyChart({ LaneCount: 15, Difficulty: "Easy", Level: 1 }));
+			loadChart(window.OfficialChart.emptyChart({ LaneCount: 15, Difficulty: "Easy", Level: 1 }), { keyCount: 9 });
 		},
 		loadChart,
+		setKeyCount,
+		getKeyCount() {
+			return forcedKeyCount;
+		},
 		loadFromText,
 		loadBgmFromUrl,
 		getChart,

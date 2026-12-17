@@ -1,9 +1,9 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=16">
-		<link rel="stylesheet" href="css/lobby.css?v=17">
-		<link rel="stylesheet" href="css/chart_editor.css?v=5">
+		<link rel="stylesheet" href="css/main.css?v=21">
+		<link rel="stylesheet" href="css/lobby.css?v=19">
+		<link rel="stylesheet" href="css/chart_editor.css?v=6">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
 	</head>
@@ -12,6 +12,7 @@
 			<div class="lobby-top">
 				<div class="lobby-brand">偶像梦幻祭2 · Music 本地谱面工具</div>
 				<div class="lobby-actions">
+					<button type="button" id="btn_add_chart" title="新建原创谱面">＋ 新建</button>
 					<button type="button" class="ghost" id="btn_open_settings">播放设置</button>
 					<button type="button" class="ghost" id="btn_open_guide">谱面格式</button>
 					<button type="button" class="ghost" id="btn_open_editor">官方谱编辑器</button>
@@ -54,7 +55,13 @@
 				</label>
 				<label class="editor-snap-lab" title="中心下沉、两侧上扬"><input type="checkbox" id="editor_arc_chk" checked> 弧形</label>
 				<button type="button" id="btn_editor_preview" title="右下角扇形预览">预览</button>
-				<button type="button" id="btn_editor_rec" title="播放 BGM 后按键落谱">🎙 录制</button>
+				<label class="editor-snap-lab" title="切换网格列数；6 键 LaneCount=6，7/9 键 LaneCount=15">键数
+					<select id="editor_key_count">
+						<option value="6">6键</option>
+						<option value="7">7键</option>
+						<option value="9" selected>9键</option>
+					</select>
+				</label>
 				<span id="editor_meta" class="editor-meta"></span>
 				<button type="button" id="btn_editor_undo" title="Ctrl+Z">撤销</button>
 				<button type="button" id="btn_editor_redo" title="Ctrl+Y">重做</button>
@@ -71,18 +78,17 @@
 				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
 				<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
 				<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
-				<button type="button" id="btn_editor_onset">分析鼓点</button>
-				<label class="editor-onset-lab">灵敏度 <input type="range" id="editor_onset_sens" min="1" max="10" value="6"></label>
-				<label><input type="checkbox" id="editor_hint_chk" checked> 显示鼓点</label>
-				<label>录制补偿ms <input type="number" id="editor_rec_comp" value="0" step="1" style="width:64px"></label>
-				<select id="editor_rec_keymap" title="录制键位">
-					<option value="7">7键 SDF JKL;</option>
-					<option value="9" selected>9键 ASDFGHJKL</option>
-					<option value="4">4键 DFJK</option>
-				</select>
 				<audio id="editor_bgm_audio" preload="auto"></audio>
 			</div>
 			<div id="editor_tools" class="editor-tools"></div>
+			<div class="editor-ens-bar" title="对应官方 LiveSceneInformation：ensemble_time_*_time（毫秒，与 Note.Time 同轴）">
+				<span class="editor-ens-lab">特殊演出窗</span>
+				<label>Start <input type="number" id="editor_ens_start" step="1" placeholder="ms"></label>
+				<label>End <input type="number" id="editor_ens_end" step="1" placeholder="ms"></label>
+				<label>SuccessEnd <input type="number" id="editor_ens_success" step="1" placeholder="ms"></label>
+				<button type="button" id="btn_editor_ens_apply" class="ghost">应用</button>
+				<span class="editor-ens-hint">Start→Type5 灌槽 · Type5→End 演出空窗 · 成功可播到 SuccessEnd</span>
+			</div>
 			<div class="editor-body">
 				<div id="editor_grid_wrap">
 					<div id="editor_grid"></div>
@@ -107,8 +113,7 @@
 					<div id="editor_qc" class="editor-qc"></div>
 				</div>
 			</div>
-			<div id="editor_status">快捷键：1–8 工具 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍 · 录制中按 ASDF… 落键</div>
-			<div id="editor_rec_toast" class="editor-rec-toast" hidden></div>
+			<div id="editor_status">快捷键：1–7 工具 · 9 特殊演出 · 8 橡皮 · Del · Ctrl+Z/Y · 空格播停 · T 钉首拍</div>
 			<div id="editor_leave_modal" class="editor-leave-modal hidden" role="dialog" aria-modal="true">
 				<div class="editor-leave-card">
 					<p>谱面有未保存的改动，是否先导出保存？</p>
@@ -145,7 +150,8 @@
 					<thead><tr><th>字段</th><th>说明</th></tr></thead>
 					<tbody>
 						<tr><td><code>Id</code></td><td>唯一编号</td></tr>
-						<tr><td><code>Type</code></td><td>1 点击 / 3 滑键 / 4 长条头 / 6 技能 / 7 节点 / 8 竖直滑 / 5 集合</td></tr>
+						<tr><td><code>Type</code></td><td>1 点击 / 3 滑键 / 4 长条头 / 6 技能 / 7 节点 / 8 竖直滑 / 5 特殊演出</td></tr>
+						<tr><td><code>EnsembleTime*Time</code></td><td>特殊演出窗（毫秒，同 Note.Time）；来自官方 <code>LiveSceneInformation</code></td></tr>
 						<tr><td><code>Time</code></td><td>毫秒（整数）</td></tr>
 						<tr><td><code>Lane</code></td><td>轨道；15 键谱常用奇数轨，中心约 7</td></tr>
 						<tr><td><code>FlickDirection</code></td><td>0 无 / 1 左上类 / 2 右下类</td></tr>
@@ -159,7 +165,7 @@
 				<h2>编辑器能力</h2>
 				<ul>
 					<li>BGM 加载 / 空格播停 / <kbd>T</kbd> 钉首拍偏移</li>
-					<li>分析鼓点（紫点辅助 + 吸附）</li>
+					<li>键数 6/7/9 切换网格；官方皮肤音符；播放时经过音符自动响 tap/flick 音效</li>
 					<li>撤销重做 Ctrl+Z/Y · 工具键 1–8 · Del 删除</li>
 					<li>右侧 QC 检查叠键 / 技能数 / ParentId</li>
 				</ul>
@@ -167,7 +173,7 @@
 				<h2>工作流</h2>
 				<ol>
 					<li>大厅选歌试玩（官方 JSON 直载）</li>
-					<li>编辑器：加载 BGM → 对齐首拍 → 鼓点/摆键</li>
+					<li>编辑器：加载 BGM → 对齐首拍 → 摆键</li>
 					<li>「检查」→「保存并试玩」或「导出 JSON」</li>
 					<li>JSON 放到 <code>charts/official_format/</code> 并在曲库登记</li>
 				</ol>
@@ -183,8 +189,66 @@
 				</div>
 			</div>
 		</div>
+		<div id="live_result_modal" class="live-chart-end-modal hidden" role="dialog" aria-modal="true">
+			<div class="live-chart-end-card live-result-card">
+				<h2 class="live-result-title">LIVE CLEAR</h2>
+				<p class="live-result-score">分数 <strong id="live_result_score">0</strong></p>
+				<p class="live-result-combo">最大连击 <strong id="live_result_combo">0</strong></p>
+				<ul class="live-result-judges">
+					<li id="live_result_amazing_row"><span>Amazing</span><b id="live_result_amazing">0</b></li>
+					<li><span>Perfect</span><b id="live_result_perfect">0</b></li>
+					<li><span>Great</span><b id="live_result_great">0</b></li>
+					<li><span>Good</span><b id="live_result_good">0</b></li>
+					<li><span>Bad</span><b id="live_result_bad">0</b></li>
+					<li><span>Miss</span><b id="live_result_miss">0</b></li>
+				</ul>
+				<div class="live-chart-end-actions">
+					<button type="button" id="live_result_retry">再玩一次</button>
+					<button type="button" id="live_result_lobby" class="ghost">返回选歌</button>
+				</div>
+			</div>
+		</div>
+		<div id="create_chart_modal" class="live-chart-end-modal hidden" role="dialog" aria-modal="true">
+			<div class="live-chart-end-card create-chart-card">
+				<h3 class="create-chart-title">新建原创谱面</h3>
+				<div class="create-chart-form">
+					<label>曲名
+						<input type="text" id="create_title" maxlength="40" placeholder="原创谱面" autocomplete="off">
+					</label>
+					<label>封面 / 海报（可选，打歌时作背景）
+						<input type="file" id="create_jacket" accept="image/*">
+					</label>
+					<label>难度
+						<select id="create_diff">
+							<option value="EASY" selected>EASY</option>
+							<option value="NORMAL">NORMAL</option>
+							<option value="HARD">HARD</option>
+							<option value="EXPERT">EXPERT</option>
+							<option value="SPECIAL">SPECIAL</option>
+						</select>
+					</label>
+					<label>等级
+						<input type="number" id="create_level" value="1" min="1" max="99" step="1">
+					</label>
+					<label>键数
+						<select id="create_key_count">
+							<option value="6">6键</option>
+							<option value="7">7键</option>
+							<option value="9" selected>9键</option>
+						</select>
+					</label>
+					<label>BGM（可选）
+						<input type="file" id="create_bgm" accept="audio/*,.mp3,.wav,.ogg,.m4a">
+					</label>
+				</div>
+				<div class="live-chart-end-actions">
+					<button type="button" id="create_confirm">创建</button>
+					<button type="button" id="create_cancel" class="ghost">取消</button>
+				</div>
+			</div>
+		</div>
 		<template id="judgment_mark">
-			<img class="mark lane-pad" src="assets/official_notes/notes_a_tap.png" alt="" draggable="false">
+			<img class="mark lane-pad" src="assets/official_notes/musicgame_main_judgment_lane_a.png" alt="" draggable="false">
 		</template>
 		<template id="effect">
 			<span class="mark effect official-hit">
@@ -290,9 +354,9 @@
 		<div id="board" draggable="false">
 			<div class="ui">
 				<div id="fps"></div>
-				<svg id="line" viewBox="0 0 1400 406">
-					<path d="M1393,3 A800,800,0,0,1,7,3" stroke="#fff" stroke-width="5" fill="#fff0" />
-				</svg>
+				<div id="line" class="judgment-arc" aria-hidden="true">
+					<img id="judgment_arc_img" src="assets/official_notes/musicgame_main_judgment_arc.png" alt="">
+				</div>
 				<div id="judgment_line">
 				</div>
 				<svg id="simul_guide" viewBox="0 0 2500 2500">
@@ -405,7 +469,7 @@
 			</div>
 		</div>
 		<div id="touch_area" draggable="false"></div>
-		<button id="menu_btn">II</button>
+		<button id="menu_btn" class="official-pause" title="暂停" aria-label="暂停"></button>
 		<div id="menu">
 			<div class="container menu-theme">
 				<div class="menu-toolbar">
@@ -447,6 +511,41 @@
 							0% <input type="range" min="0" max="100" step="1" value="100" class="settings" id="volume" data-storable> 100% <label class="range-value" data-value="volume" data-format="_%"></label>
 						</div>
 					</div>
+					<div class="subtitle">音符效果音</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="se_pack" data-storable>
+								<optgroup label="默认/变体">
+									<option value="se1" selected>SE1</option>
+									<option value="se2">SE2</option>
+									<option value="se3">SE3</option>
+									<option value="crisp">清脆</option>
+									<option value="soft">柔和</option>
+									<option value="hanabi">烟花（变体）</option>
+									<option value="echo">回响</option>
+									<option value="metal">金属</option>
+								</optgroup>
+								<optgroup label="官服 ACB（安装包）">
+									<option value="official_stamp">戳印 / 太鼓</option>
+									<option value="official_step">脚步 / 戳印</option>
+									<option value="official_cracker">爆竹 / 绽放</option>
+									<option value="official_combo">连击应援</option>
+									<option value="official_ui">系统 UI</option>
+								</optgroup>
+								<optgroup label="官服 NoteSE（设置页点击导出）">
+									<option value="notese_1">NoteSE/1</option>
+									<option value="notese_2">NoteSE/2</option>
+									<option value="notese_3">NoteSE/3</option>
+									<option value="notese_dd4fd6e8bcd4">NoteSE 包4</option>
+									<option value="notese_2fa887e7e7da">NoteSE 包5</option>
+									<option value="notese_5ea3e9860bb6">NoteSE 包6</option>
+									<option value="notese_6634ae7c6376">NoteSE 包7</option>
+									<option value="notese_727c9eeb9b51">NoteSE 包8</option>
+								</optgroup>
+							</select>
+							<button type="button" id="se_pack_preview" class="ghost">试听点击</button>
+						</div>
+					</div>
 					<div class="subtitle" data-translate="FULLSCREEN">全屏模式</div>
 					<div class="row-group">
 						<div class="row">
@@ -471,6 +570,67 @@
 						</div>
 						<div class="row">
 							<span style="opacity:.75;font-size:12px;line-height:1.45">不同设备扬声器/耳机延迟差很多，请用校准听拍点击测出来；测完仍可微调滑条（正值=谱面更早）。曲目另有 chartOffset 叠加。</span>
+						</div>
+					</div>
+					<div class="subtitle">判定线样式</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="judge_line" data-storable>
+								<option value="a" selected>TYPE A</option>
+								<option value="b">TYPE B</option>
+								<option value="b_bright">TYPE B 亮</option>
+								<option value="april2020">April 2020</option>
+								<option value="april2022">April 2022</option>
+							</select>
+						</div>
+						<div class="row note-skin-preview-row">
+							<div class="note-skin-preview" aria-live="polite">
+								<img id="judge_line_preview_img" src="assets/official_notes/line_preview_A.png" alt="判定线预览" draggable="false">
+							</div>
+						</div>
+						<div class="row">
+							<span style="opacity:.75;font-size:12px;line-height:1.45">官服 JudgeLineType：A/B 有完整弧条+键位；April 仅有设置预览图，Live 暂用相近弧皮。</span>
+						</div>
+					</div>
+					<div class="subtitle">音符样式</div>
+					<div class="row-group">
+						<div class="row">
+							<select id="note_skin" data-storable>
+								<optgroup label="基础">
+									<option value="a" selected>TYPE A</option>
+									<option value="b">TYPE B</option>
+									<option value="c">TYPE C</option>
+									<option value="d">TYPE D</option>
+									<option value="e">TYPE E</option>
+									<option value="f">TYPE F</option>
+									<option value="g">TYPE G</option>
+									<option value="h">TYPE H</option>
+								</optgroup>
+								<optgroup label="主题">
+									<option value="bebeduck">小鸭</option>
+									<option value="anipop">Anipop</option>
+									<option value="azuki">Azuki</option>
+									<option value="cyber">Cyber</option>
+									<option value="feirenzai">非人哉</option>
+									<option value="luoxiaohei">罗小黑</option>
+									<option value="pengsoo">Pengsoo</option>
+									<option value="wadada">Wadada</option>
+								</optgroup>
+								<optgroup label="春日祭">
+									<option value="springfes_2023">SpringFes 2023</option>
+									<option value="springfes_2025_cyber">SpringFes 2025 Cyber</option>
+									<option value="springfes_2026">SpringFes 2026</option>
+								</optgroup>
+							</select>
+						</div>
+						<div class="row note-skin-preview-row">
+							<div id="note_skin_preview" class="note-skin-preview" aria-live="polite">
+								<img id="note_skin_preview_img" alt="音符样式预览" draggable="false">
+								<div id="note_skin_preview_strip" class="note-skin-preview-strip" hidden></div>
+							</div>
+						</div>
+						<div class="row">
+							<div id="note_skin_gallery" class="note-skin-gallery" role="listbox" aria-label="音符样式预览列表"></div>
 						</div>
 					</div>
 					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
@@ -643,7 +803,7 @@
 								<option value="1">Normal</option>
 								<option value="2">Hard</option>
 								<option value="3" selected>Expert</option>
-								<option value="4" selected>Special</option>
+								<option value="4">Special（极难 / Amazing）</option>
 							</select>
 							Lv. 1 <input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable> Lv. 30+ <label class="range-value" data-value="chart_lvl" data-format="Lv. _+"></label>
 						</div>
@@ -680,11 +840,11 @@
 	<script src="js/jquery.min.js"></script>
 	<script src="js/global.js?v=9"></script>
 	<script src="js/VideoSource.js?v=9"></script>
-	<script src="js/official_chart.js?v=4"></script>
-	<script src="js/official_judge.js?v=1"></script>
-	<script src="js/chart_editor.js?v=7"></script>
+	<script src="js/official_chart.js?v=5"></script>
+	<script src="js/official_judge.js?v=2"></script>
+	<script src="js/chart_editor.js?v=8"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=19" defer></script>
-	<script src="js/lobby.js?v=18" defer></script>
+	<script src="js/esm.js?v=26" defer></script>
+	<script src="js/lobby.js?v=20" defer></script>
 </html>

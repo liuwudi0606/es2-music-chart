@@ -6,6 +6,9 @@
   "Level": 8,
   "LaneCount": 15,
   "declaredLaneCountRaw": 15,
+  "EnsembleTimeStartTime": 29440,
+  "EnsembleTimeEndTime": 42240,
+  "EnsembleTimeSuccessEndTime": 42240,
   "Notes": [
     {
       "Id": 1,

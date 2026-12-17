@@ -18,11 +18,76 @@
 		el.classList.add("hidden");
 	}
 
+	const CUSTOM_CHART_PATH = "__custom__";
+	const CUSTOM_STORAGE_KEY = "customSongs_v1";
+	const DEFAULT_JACKET = "assets/jacket_red_garden.png";
+
+	function esc(s) {
+		return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => {
+			return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+		});
+	}
+
+	function cloneJson(o) {
+		return JSON.parse(JSON.stringify(o));
+	}
+
+	/** 只存元数据 + 谱面 + 小封面；音频/大海报 blob 重开页面后失效，不落盘 */
+	function saveCustomSongs() {
+		try {
+			const list = library.songs
+				.filter((s) => s._custom)
+				.map((s) => {
+					const o = Object.assign({}, s);
+					delete o.audio;
+					if (o.poster && /^blob:/.test(o.poster)) delete o.poster;
+					o.sourceType = "chart_only";
+					return o;
+				});
+			window.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(list));
+		} catch (e) {}
+	}
+
+	function loadCustomSongs() {
+		try {
+			const raw = window.localStorage.getItem(CUSTOM_STORAGE_KEY);
+			if (!raw) return [];
+			const arr = JSON.parse(raw);
+			if (!Array.isArray(arr)) return [];
+			return arr.filter((s) => s && s._custom && s._customChart && Array.isArray(s.diffs) && s.diffs.length);
+		} catch (e) {
+			return [];
+		}
+	}
+
 	async function loadLibrary() {
 		const res = await fetch("songs/library.json");
 		library = await res.json();
+		loadCustomSongs().forEach((s) => library.songs.push(s));
 		renderList();
 		if (library.songs.length) selectSong(library.songs[0]);
+	}
+
+	function deleteCustomSong(song) {
+		if (!song || !song._custom) return;
+		if (!window.confirm("删除原创谱面「" + song.title + "」？")) return;
+		if (song.audio && /^blob:/.test(song.audio)) {
+			try {
+				URL.revokeObjectURL(song.audio);
+			} catch (e) {}
+		}
+		library.songs = library.songs.filter((s) => s !== song);
+		saveCustomSongs();
+		if (selectedSong === song) {
+			selectedSong = null;
+			selectedDiff = null;
+			if (library.songs.length) {
+				selectSong(library.songs[0]);
+				return;
+			}
+		}
+		renderList();
+		renderDetail();
 	}
 
 	function renderList() {
@@ -32,11 +97,28 @@
 			const item = document.createElement("div");
 			item.className = "song-item" + (selectedSong && selectedSong.id === song.id ? " active" : "");
 			item.innerHTML =
-				`<img src="${song.jacket}" alt="">` +
-				`<div><h3>${song.title}</h3><p>${song.unit || ""}</p></div>`;
+				`<img src="${esc(song.jacket)}" alt="">` +
+				`<div><h3>${esc(song.title)}</h3><p>${esc(song.unit || "")}</p></div>`;
+			if (song._custom) {
+				const del = document.createElement("button");
+				del.type = "button";
+				del.className = "song-del";
+				del.title = "删除原创谱面";
+				del.textContent = "×";
+				del.onclick = (e) => {
+					e.stopPropagation();
+					deleteCustomSong(song);
+				};
+				item.appendChild(del);
+			}
 			item.onclick = () => selectSong(song);
 			list.appendChild(item);
 		});
+		const add = document.createElement("div");
+		add.className = "song-item add-song";
+		add.innerHTML = `<div class="add-plus">+</div><div><h3>+ 原创谱面</h3><p>新建空谱，直接进编辑器</p></div>`;
+		add.onclick = openCreateModal;
+		list.appendChild(add);
 		const tip = document.createElement("div");
 		tip.className = "song-list-tip";
 		tip.innerHTML =
@@ -80,10 +162,10 @@
 
 		box.innerHTML =
 			`<div class="detail-head">` +
-			`<img src="${selectedSong.jacket}" alt="">` +
+			`<img src="${esc(selectedSong.jacket)}" alt="">` +
 			`<div>` +
-			`<h2>${selectedSong.title}</h2>` +
-			`<p class="meta">${selectedSong.titleEn || ""}<br>${selectedSong.unit || ""}<br>` +
+			`<h2>${esc(selectedSong.title)}</h2>` +
+			`<p class="meta">${esc(selectedSong.titleEn || "")}<br>${esc(selectedSong.unit || "")}<br>` +
 			`作词：${c.lyric || "-"}<br>作曲/编曲：${c.compose || "-"}</p>` +
 			`<div class="detail-tags">` +
 			`<span class="level-pill">Lv. ${selectedDiff ? selectedDiff.level : "-"}</span>` +
@@ -107,7 +189,7 @@
 			`</div>` +
 			`<p class="detail-offset-hint">正值=谱面更早；仅保存在本机，不写回 library.json（默认 ${libraryChartOffset(selectedSong)}s）</p>` +
 			`</div>` +
-			`<p class="detail-path">${chartPath || "（未指定谱面）"}</p>` +
+			`<p class="detail-path">${chartPath === CUSTOM_CHART_PATH ? "（本机原创谱面）" : esc(chartPath) || "（未指定谱面）"}</p>` +
 			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：可先「播放设置」→ 选难度 → 确定 → 设置里调速度/延迟 → 关闭并播放。</p>` +
 			`<div class="detail-actions">` +
 			`<button type="button" id="btn_edit_chart" class="ghost">编辑谱面</button>` +
@@ -179,13 +261,19 @@
 		if (!el || !path) return;
 		const token = (fillChartStats._token = (fillChartStats._token || 0) + 1);
 		try {
-			const obj = await window.OfficialChart.fetchOfficialChart(path);
+			const obj =
+				path === CUSTOM_CHART_PATH && selectedSong && selectedSong._customChart
+					? selectedSong._customChart
+					: await window.OfficialChart.fetchOfficialChart(path);
 			if (token !== fillChartStats._token) return;
 			const n = obj.Notes.length;
 			const lanes = obj.LaneCount != null ? obj.LaneCount : "?";
 			const maxT = n ? Math.max(...obj.Notes.map((x) => +x.Time || 0)) : 0;
 			const sec = maxT ? (maxT / 1000).toFixed(1) + "s" : "-";
-			const playLanes = window.OfficialChart.inferLanes(obj.Notes, lanes);
+			const playLanes =
+				path === CUSTOM_CHART_PATH && selectedSong && selectedSong.keyCount
+					? selectedSong.keyCount
+					: window.OfficialChart.inferLanes(obj.Notes, lanes);
 			el.textContent = `${playLanes} 键(${lanes}) · ${n} · ${sec}`;
 		} catch (e) {
 			if (token !== fillChartStats._token) return;
@@ -221,6 +309,14 @@
 			attachEditorBgm(selectedSong);
 			return;
 		}
+		if (path === CUSTOM_CHART_PATH && selectedSong && selectedSong._customChart) {
+			// 克隆一份，放弃修改时不污染已保存的原创谱
+			window.ChartEditor.loadChart(cloneJson(selectedSong._customChart), {
+				keyCount: selectedSong.keyCount
+			});
+			attachEditorBgm(selectedSong);
+			return;
+		}
 		window.ChartEditor.setStatus("加载谱面中…");
 		window.OfficialChart.fetchOfficialChart(path)
 			.then((obj) => {
@@ -232,13 +328,22 @@
 			});
 	}
 
+	/** Live 背景：优先海报宣传图，其次封面，再舞台默认底 */
+	function songLiveBg(song) {
+		if (!song) return "assets/stage_bg.jpg";
+		return song.poster || song.jacket || "assets/stage_bg.jpg";
+	}
+
 	function setLiveBackground(song) {
 		const img = $("#live_bg_img");
 		if (!img) return;
-		const src = (song && song.jacket) || "assets/stage_bg.jpg";
+		const src = songLiveBg(song);
+		const hasArt = !!(song && (song.poster || song.jacket));
+		document.body.classList.toggle("live-bg-art", hasArt);
 		img.src = src;
 		img.onerror = () => {
 			img.onerror = null;
+			document.body.classList.remove("live-bg-art");
 			img.src = "assets/stage_bg.jpg";
 		};
 	}
@@ -296,7 +401,10 @@
 
 		try {
 			const chartObj =
-				customOfficialChart || (await window.OfficialChart.fetchOfficialChart(selectedDiff.chart));
+				customOfficialChart ||
+				(selectedDiff.chart === CUSTOM_CHART_PATH && selectedSong._customChart
+					? selectedSong._customChart
+					: await window.OfficialChart.fetchOfficialChart(selectedDiff.chart));
 			const check = window.OfficialChart.validateOfficial(chartObj);
 			if (!check.ok) throw new Error(check.errors.join("\n"));
 
@@ -427,6 +535,8 @@
 		hide($("#loading_screen"));
 		const endModal = $("#live_chart_end_modal");
 		if (endModal) endModal.classList.add("hidden");
+		const resultModal = $("#live_result_modal");
+		if (resultModal) resultModal.classList.add("hidden");
 		show($("#lobby"));
 		document.body.classList.add("lobby-open");
 		const closeBtn = document.getElementById("close_menu");
@@ -444,9 +554,141 @@
 		returnToLobby();
 	}
 
+	/** 编辑器保存/试玩时，把当前原创谱写回歌曲对象并落盘 */
+	function persistCustomChart(chart) {
+		const song = selectedSong;
+		if (!song || !song._custom || !chart) return;
+		song._customChart = cloneJson(chart);
+		if (window.ChartEditor && typeof window.ChartEditor.getKeyCount === "function")
+			song.keyCount = window.ChartEditor.getKeyCount();
+		const d = song.diffs && song.diffs[0];
+		if (d) {
+			d.diff = String(chart.Difficulty || d.diff || "EASY").toUpperCase();
+			d.level = +chart.Level || d.level || 1;
+		}
+		saveCustomSongs();
+	}
+
+	/** 封面缩成 128×128 JPEG dataURL（居中裁切），避免 localStorage 过大 */
+	function resizeJacket(file) {
+		return new Promise((resolve) => {
+			if (!file) return resolve(DEFAULT_JACKET);
+			const url = URL.createObjectURL(file);
+			const img = new Image();
+			img.onload = () => {
+				try {
+					const S = 128;
+					const cv = document.createElement("canvas");
+					cv.width = cv.height = S;
+					const ctx = cv.getContext("2d");
+					const side = Math.min(img.naturalWidth, img.naturalHeight);
+					const sx = (img.naturalWidth - side) / 2;
+					const sy = (img.naturalHeight - side) / 2;
+					ctx.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+					resolve(cv.toDataURL("image/jpeg", 0.82));
+				} catch (e) {
+					resolve(DEFAULT_JACKET);
+				} finally {
+					URL.revokeObjectURL(url);
+				}
+			};
+			img.onerror = () => {
+				URL.revokeObjectURL(url);
+				resolve(DEFAULT_JACKET);
+			};
+			img.src = url;
+		});
+	}
+
+	function openCreateModal() {
+		const modal = $("#create_chart_modal");
+		if (!modal) return;
+		$("#create_title").value = "";
+		$("#create_jacket").value = "";
+		$("#create_bgm").value = "";
+		$("#create_diff").value = "EASY";
+		$("#create_level").value = "1";
+		$("#create_key_count").value = "9";
+		show(modal);
+		setTimeout(() => $("#create_title").focus(), 0);
+	}
+
+	function closeCreateModal() {
+		const modal = $("#create_chart_modal");
+		if (modal) hide(modal);
+	}
+
+	async function confirmCreateChart() {
+		const btn = $("#create_confirm");
+		if (btn) btn.disabled = true;
+		try {
+			const title = ($("#create_title").value || "").trim() || "原创谱面";
+			const diff = $("#create_diff").value || "EASY";
+			const level = Math.max(1, Math.min(99, parseInt($("#create_level").value, 10) || 1));
+			const keyCount = +$("#create_key_count").value || 9;
+			const jacketFile = $("#create_jacket").files && $("#create_jacket").files[0];
+			const bgmFile = $("#create_bgm").files && $("#create_bgm").files[0];
+
+			const jacket = await resizeJacket(jacketFile);
+			const poster = jacketFile ? URL.createObjectURL(jacketFile) : null;
+			const audio = bgmFile ? URL.createObjectURL(bgmFile) : null;
+			const chart = window.OfficialChart.emptyChart({
+				LaneCount: keyCount === 6 ? 6 : 15,
+				Difficulty: diff.charAt(0) + diff.slice(1).toLowerCase(),
+				DifficultyType: (DIFF_INDEX[diff] != null ? DIFF_INDEX[diff] : 0) + 1,
+				Level: level
+			});
+			const song = {
+				id: "custom_" + Date.now().toString(36),
+				title,
+				titleEn: "",
+				unit: "原创谱面",
+				jacket,
+				sourceType: audio ? "local_audio" : "chart_only",
+				chartOffset: 0,
+				credits: { lyric: "-", compose: bgmFile ? bgmFile.name : "未加载 BGM" },
+				diffs: [{ diff, level, chart: CUSTOM_CHART_PATH }],
+				keyCount,
+				_custom: true,
+				_customChart: chart
+			};
+			if (poster) song.poster = poster;
+			if (audio) song.audio = audio;
+			library.songs.push(song);
+			saveCustomSongs();
+			closeCreateModal();
+			selectSong(song);
+			openEditorForSelected();
+		} catch (e) {
+			alert("创建失败：" + (e.message || e));
+		} finally {
+			if (btn) btn.disabled = false;
+		}
+	}
+
 	function bindChrome() {
+		const cc = $("#create_confirm");
+		const cx = $("#create_cancel");
+		if (cc) cc.onclick = confirmCreateChart;
+		if (cx) cx.onclick = closeCreateModal;
+		const ct = $("#create_title");
+		if (ct)
+			ct.onkeydown = (e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					confirmCreateChart();
+				} else if (e.key === "Escape") closeCreateModal();
+			};
 		$("#btn_editor_close").onclick = leaveEditorToLobby;
 		$("#btn_editor_back").onclick = leaveEditorToLobby;
+		const addBtn = $("#btn_add_chart");
+		if (addBtn) addBtn.onclick = openCreateModal;
+		const createModal = $("#create_chart_modal");
+		if (createModal) {
+			createModal.addEventListener("click", function (ev) {
+				if (ev.target === createModal) closeCreateModal();
+			});
+		}
 		$("#btn_open_editor").onclick = () => {
 			if (!selectedSong) {
 				selectedSong = library.songs[0];
@@ -497,13 +739,31 @@
 				returnToLobby();
 			};
 		}
+		const resultModal = $("#live_result_modal");
+		const resultLobby = $("#live_result_lobby");
+		const resultRetry = $("#live_result_retry");
+		if (resultLobby) {
+			resultLobby.onclick = function () {
+				if (resultModal) resultModal.classList.add("hidden");
+				returnToLobby();
+			};
+		}
+		if (resultRetry) {
+			resultRetry.onclick = function () {
+				if (resultModal) resultModal.classList.add("hidden");
+				const closeBtn = document.getElementById("close_menu");
+				if (closeBtn) closeBtn.click();
+			};
+		}
 	}
 
 	document.addEventListener("DOMContentLoaded", function () {
 		document.body.classList.add("lobby-open");
 		bindChrome();
 		window.ChartEditor.init({
+			onSave: persistCustomChart,
 			onPlay(chart) {
+				persistCustomChart(chart);
 				customOfficialChart = chart;
 				if (!selectedSong) selectedSong = library.songs[0];
 				selectedDiff = {

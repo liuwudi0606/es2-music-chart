@@ -38,11 +38,14 @@
 	}
 
 	/**
+	 * @param {number} timeDiff
+	 * @param {{ allowAmazing?: boolean }} [opts] Amazing 仅 Special/极难；其它难度封顶 Perfect
 	 * @returns {{ judgment: number, fs: string } | null} null = 窗外未命中
 	 */
-	function gradeTap(timeDiff) {
+	function gradeTap(timeDiff, opts) {
+		const allowAmazing = !!(opts && opts.allowAmazing);
 		const a = Math.abs(timeDiff);
-		if (a <= TAP.amazing) return { judgment: 5, fs: "" };
+		if (allowAmazing && a <= TAP.amazing) return { judgment: 5, fs: "" };
 		if (a <= TAP.perfect) return { judgment: 4, fs: "" };
 		if (a <= TAP.great) return { judgment: 3, fs: fsOf(timeDiff) };
 		if (a <= TAP.good) return { judgment: 2, fs: fsOf(timeDiff) };
@@ -50,13 +53,15 @@
 		return null;
 	}
 
-	function gradeFlick(timeDiff) {
+	function gradeFlick(timeDiff, opts) {
+		const allowAmazing = !!(opts && opts.allowAmazing);
 		if (timeDiff < -FLICK.badEarly) return null;
 		if (timeDiff < -FLICK.goodEarly) return { judgment: 1, fs: "FAST" };
 		if (timeDiff < -FLICK.greatEarly) return { judgment: 2, fs: "FAST" };
 		if (timeDiff < -FLICK.perfectEarly) return { judgment: 3, fs: "FAST" };
 		if (timeDiff < -FLICK.amazing) return { judgment: 4, fs: "" };
-		if (timeDiff <= FLICK.amazing) return { judgment: 5, fs: "" };
+		if (timeDiff <= FLICK.amazing)
+			return allowAmazing ? { judgment: 5, fs: "" } : { judgment: 4, fs: "" };
 		if (timeDiff <= FLICK.perfectLate) return { judgment: 4, fs: "" };
 		if (timeDiff <= FLICK.greatLate) return { judgment: 3, fs: "SLOW" };
 		if (timeDiff <= FLICK.goodLate) return { judgment: 2, fs: "SLOW" };

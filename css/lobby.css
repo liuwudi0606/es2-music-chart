@@ -173,6 +173,7 @@
 }
 
 .song-item {
+  position: relative;
   display: grid;
   grid-template-columns: 64px 1fr;
   gap: 12px;
@@ -213,6 +214,46 @@
   margin: 0;
   opacity: 0.72;
   font-size: 12px;
+}
+
+.song-item.add-song {
+  border-style: dashed;
+  border-color: rgba(63, 208, 201, 0.4);
+  background: rgba(63, 208, 201, 0.06);
+}
+
+.song-item .add-plus {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  font-weight: 700;
+  color: #9ef0e8;
+  background: rgba(63, 208, 201, 0.12);
+  border: 1px dashed rgba(63, 208, 201, 0.45);
+}
+
+.song-item .song-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 143, 154, 0.25);
+  color: #ffc2c8;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  padding: 0;
+}
+
+.song-item .song-del:hover {
+  background: rgba(255, 143, 154, 0.45);
+  color: #fff;
 }
 
 .song-list-tip {
@@ -864,6 +905,86 @@ body.lobby-settings-open #menu .container.menu-theme {
 
 .live-chart-end-actions button.ghost {
   background: transparent;
+}
+
+.create-chart-card {
+  width: min(440px, 94vw);
+}
+
+.create-chart-title {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: #9ef0e0;
+}
+
+.create-chart-form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.create-chart-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.create-chart-form input,
+.create-chart-form select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(140, 210, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(8, 16, 28, 0.85);
+  color: var(--text);
+  padding: 8px 10px;
+  font: inherit;
+}
+
+.live-result-card .live-result-title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  color: #9ef0e0;
+}
+
+.live-result-score,
+.live-result-combo {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.live-result-score strong,
+.live-result-combo strong {
+  color: var(--text);
+  font-size: 22px;
+  margin-left: 8px;
+}
+
+.live-result-judges {
+  list-style: none;
+  margin: 12px 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+
+.live-result-judges li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.live-result-judges b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 860px) {
