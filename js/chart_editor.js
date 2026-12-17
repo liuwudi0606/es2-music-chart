@@ -174,7 +174,15 @@
 	function isDirty() {
 		if (!chart) return false;
 		if (snapshotJson() !== baselineJson) return true;
-		if (els.json && els.json.value.trim() && els.json.value !== baselineJson) return true;
+		// 文本框是 pretty-print，不能和 compact 的 baseline 直接比；只看「未应用到 chart 的编辑」
+		if (els.json && els.json.value.trim()) {
+			try {
+				const fromTa = JSON.stringify(JSON.parse(els.json.value));
+				if (fromTa !== snapshotJson()) return true;
+			} catch (e) {
+				return true;
+			}
+		}
 		return false;
 	}
 
@@ -1011,7 +1019,7 @@
 	}
 
 	function setPvWindow(v) {
-		pvWindow = Math.max(0.3, Math.min(4, v));
+		pvWindow = Math.max(0.3, Math.min(12, v));
 		if (els.pvWin) els.pvWin.value = String(Math.round(pvWindow * 10));
 		if (els.pvWinTxt) els.pvWinTxt.textContent = pvWindow.toFixed(1) + "s";
 		drawPreview();
