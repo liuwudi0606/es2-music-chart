@@ -419,6 +419,23 @@
 			window.jQuery("#chart_diff").val(DIFF_INDEX[selectedDiff.diff] ?? 0).trigger("change");
 			window.jQuery("#chart_lvl").val(selectedDiff.level).trigger("input");
 
+			// 加载页阶段预热判定线贴图，减少 iPad 开局空白
+			try {
+				const styleId = (document.getElementById("judge_line") || {}).value || "a";
+				if (typeof window.preloadJudgeLineAssets === "function")
+					await window.preloadJudgeLineAssets(styleId);
+				const playLanes =
+					window.OfficialChart && typeof window.OfficialChart.inferLanes === "function"
+						? window.OfficialChart.inferLanes(chartObj.Notes, chartObj.LaneCount || 15)
+						: chartObj.LaneCount >= 15
+							? 9
+							: 7;
+				if (typeof window.loadJudgmentLine === "function")
+					window.loadJudgmentLine(playLanes);
+				else if (typeof window.refreshJudgmentLineLayout === "function")
+					window.refreshJudgmentLineLayout();
+			} catch (ePre) {}
+
 			await setupAudioSource(selectedSong);
 
 			hide(loading);

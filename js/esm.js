@@ -176,12 +176,37 @@ function applyJudgmentArcLayout(src) {
 	line.style.setProperty("--arc-h", L.h);
 }
 
+function preloadImage(src) {
+	return new Promise(function (resolve) {
+		if (!src) return resolve(false);
+		const img = new Image();
+		img.decoding = "async";
+		img.onload = function () {
+			if (img.decode)
+				img.decode().then(function () { resolve(true); }).catch(function () { resolve(true); });
+			else resolve(true);
+		};
+		img.onerror = function () { resolve(false); };
+		img.src = src;
+	});
+}
+
+/** 进 Live 前预热判定弧/键位图，避免 iPad 开局几秒空白 */
+function preloadJudgeLineAssets(styleId) {
+	const jl = JUDGE_LINE_STYLES[styleId] || currentJudgeLine();
+	const urls = [jl.arc, jl.arcEstime, jl.pad, jl.padEstime, jl.preview].filter(Boolean);
+	return Promise.all(urls.map(preloadImage));
+}
+
 function setJudgmentArc(ensembleMode) {
 	const img = document.getElementById("judgment_arc_img");
 	const line = document.getElementById("line");
 	const jl = currentJudgeLine();
 	const src = ensembleMode ? jl.arcEstime : jl.arc;
-	if (img) img.src = src;
+	if (img) {
+		img.decoding = "async";
+		img.src = src;
+	}
 	applyJudgmentArcLayout(src);
 	if (line) line.classList.toggle("ensemble", !!ensembleMode);
 }
@@ -212,6 +237,7 @@ function updateJudgeLinePreview(id) {
 function applyJudgeLineStyle(id) {
 	judgeLineId = JUDGE_LINE_STYLES[id] ? id : "a";
 	const ens = $("#line").hasClass("ensemble");
+	preloadJudgeLineAssets(judgeLineId);
 	setJudgmentArc(ens);
 	applyJudgeLinePads(ens);
 	updateJudgeLinePreview(judgeLineId);
@@ -511,7 +537,12 @@ function applySePack(id) {
 	loadSeBuffers(sePackId);
 }
 
+window.loadJudgmentLine = loadJudgmentLine;
+
 function loadJudgmentLine(count) {
+	count = +count || 0;
+	if (count < 2) return;
+	if (typeof window.onresize === "function") window.onresize();
 	judgmentLine.empty();
 	const ens = $("#line").hasClass("ensemble");
 	const jl = currentJudgeLine();
@@ -519,15 +550,34 @@ function loadJudgmentLine(count) {
 	if (markTemplate) markTemplate.setAttribute("src", pad);
 	setJudgmentArc(ens);
 
+	const lineEl = document.getElementById("line");
+	if (lineEl) {
+		lineEl.style.visibility = "visible";
+		lineEl.style.opacity = "1";
+	}
+	const jlHost = document.getElementById("judgment_line");
+	if (jlHost) {
+		jlHost.style.visibility = "visible";
+		jlHost.style.opacity = "1";
+	}
+
 	for (let i = 0; i < count; i++) {
 		let a = markTemplate.cloneNode(true);
-
+		a.setAttribute("src", pad);
+		a.decoding = "async";
 		let angle = (210 + 120 * i / (count - 1)) * Math.PI / 180;
 		a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
 		a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
 		judgmentLine.append(a);
 	}
 }
+
+function refreshJudgmentLineLayout() {
+	if (numLanes >= 2) loadJudgmentLine(numLanes);
+}
+
+window.preloadJudgeLineAssets = preloadJudgeLineAssets;
+window.refreshJudgmentLineLayout = refreshJudgmentLineLayout;
 
 const HIT_EFFECT_CLASS = ["hit-tap", "hit-hold", "hit-flick", "hit-skill"];
 
@@ -1968,39 +2018,49 @@ $("#close_menu").on("click", function() {
 		tailCursor = -1;
 		for (let i = 0; i < 5; i++)
 			skills.push([+$(`#lsk${i}_length`).val(), +$(`#lsk${i}_effect`).val(), 0]);
-		readChart();
-		fps.fill(0);
-		fpsCursor = 0;
+		const startLive = function () {
+			readChart();
+			fps.fill(0);
+			fpsCursor = 0;
 
-		// Still not sure the effects, only know that 1*V3 = -50% / 11 per miss & 2*V3 = -50% / 12 per miss
-		volSP = (~~$("#ssk0").val().split`V`[1] + ~~$("#ssk1").val().split`V`[1]) / 3;
-		ensSP = (~~$("#ssk0").val().split`E`[1] + ~~$("#ssk1").val().split`E`[1]) / 3;
-		perfectSP = ~~$("#ssk0").val().split`P`[1] + ~~$("#ssk1").val().split`P`[1];
-		comboSP1Lv = ~~$("#ssk0").val().split`C`[1];
-		comboSP2Lv = ~~$("#ssk1").val().split`C`[1];
-		comboSP1 = (comboSP1Lv >= 1) + (comboSP1Lv >= 4);
-		comboSP2 = (comboSP2Lv >= 1) + (comboSP2Lv >= 4);
+			// Still not sure the effects, only know that 1*V3 = -50% / 11 per miss & 2*V3 = -50% / 12 per miss
+			volSP = (~~$("#ssk0").val().split`V`[1] + ~~$("#ssk1").val().split`V`[1]) / 3;
+			ensSP = (~~$("#ssk0").val().split`E`[1] + ~~$("#ssk1").val().split`E`[1]) / 3;
+			perfectSP = ~~$("#ssk0").val().split`P`[1] + ~~$("#ssk1").val().split`P`[1];
+			comboSP1Lv = ~~$("#ssk0").val().split`C`[1];
+			comboSP2Lv = ~~$("#ssk1").val().split`C`[1];
+			comboSP1 = (comboSP1Lv >= 1) + (comboSP1Lv >= 4);
+			comboSP2 = (comboSP2Lv >= 1) + (comboSP2Lv >= 4);
 
-		$("#voltage_sp")[["show", "hide"][+!volSP]]();
-		$("#ensemble_sp").hide();
-		$("#judgment_sp").hide();
-		$("#menu").hide();
-		document.body.classList.remove("lobby-open", "lobby-settings-open");
-		syncLivePerfClass();
-		if (typeof window.tryLockLandscape === "function") window.tryLockLandscape();
-		if (typeof window.syncLandscapeGate === "function") window.syncLandscapeGate();
-		renderComboDigits(0, "normal");
-		setComboVisible(false);
-		syncStopTimeWithMedia();
-		const vs = activeVideoSource();
-		if (vs && vs.player) {
-			vs.player.seekTo(0);
-			vs.player.setVolume(+$("#volume").val());
-			vs.player.playVideo();
-			// 时长有时要等 loadedmetadata 才有
-			setTimeout(syncStopTimeWithMedia, 300);
-			setTimeout(syncStopTimeWithMedia, 1200);
-		}
+			$("#voltage_sp")[["show", "hide"][+!volSP]]();
+			$("#ensemble_sp").hide();
+			$("#judgment_sp").hide();
+			$("#menu").hide();
+			document.body.classList.remove("lobby-open", "lobby-settings-open");
+			syncLivePerfClass();
+			if (typeof window.tryLockLandscape === "function") window.tryLockLandscape();
+			if (typeof window.syncLandscapeGate === "function") window.syncLandscapeGate();
+			if (typeof window.onresize === "function") window.onresize();
+			refreshJudgmentLineLayout();
+			// iPad 横屏/全屏切换后尺寸会晚一拍，再钉两次判定线
+			requestAnimationFrame(function () {
+				refreshJudgmentLineLayout();
+				setTimeout(refreshJudgmentLineLayout, 200);
+				setTimeout(refreshJudgmentLineLayout, 600);
+			});
+			renderComboDigits(0, "normal");
+			setComboVisible(false);
+			syncStopTimeWithMedia();
+			const vs = activeVideoSource();
+			if (vs && vs.player) {
+				vs.player.seekTo(0);
+				vs.player.setVolume(+$("#volume").val());
+				vs.player.playVideo();
+				setTimeout(syncStopTimeWithMedia, 300);
+				setTimeout(syncStopTimeWithMedia, 1200);
+			}
+		};
+		preloadJudgeLineAssets(judgeLineId).then(startLive, startLive);
 	}
 	catch (e) {
 		{
