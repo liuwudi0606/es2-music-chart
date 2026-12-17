@@ -140,6 +140,17 @@
 		}
 	}
 
+	function attachEditorBgm(song) {
+		if (!window.ChartEditor || typeof window.ChartEditor.loadBgmFromUrl !== "function") return;
+		if (!song) return;
+		const url = song.audio || song.video || null;
+		if (!url) {
+			window.ChartEditor.setStatus("当前曲目无内置音源，请点「加载 BGM」自选文件", false);
+			return;
+		}
+		window.ChartEditor.loadBgmFromUrl(url, song.title || url);
+	}
+
 	function openEditorForSelected() {
 		const editor = $("#editor_panel");
 		hide($("#lobby"));
@@ -154,12 +165,14 @@
 			window.ChartEditor.loadChart(
 				window.OfficialChart.emptyChart({ LaneCount: 15, Difficulty: "Easy", Level: 1 })
 			);
+			attachEditorBgm(selectedSong);
 			return;
 		}
 		window.ChartEditor.setStatus("加载谱面中…");
 		window.OfficialChart.fetchOfficialChart(path)
 			.then((obj) => {
 				window.ChartEditor.loadChart(obj);
+				attachEditorBgm(selectedSong);
 			})
 			.catch((e) => {
 				window.ChartEditor.setStatus(String(e.message || e), false);

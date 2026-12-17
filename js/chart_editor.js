@@ -706,9 +706,26 @@
 			});
 	}
 
+	function loadBgmFromUrl(url, label) {
+		if (!els.bgmAudio || !url) return false;
+		if (bgmUrl) {
+			URL.revokeObjectURL(bgmUrl);
+			bgmUrl = null;
+		}
+		// 曲库相对路径 / blob 均可；勿再要求本地选文件
+		els.bgmAudio.src = url;
+		els.bgmAudio.load();
+		hintTimes = [];
+		audioOffsetMs = 0;
+		if (els.audioOffset) els.audioOffset.value = "0";
+		setStatus("已挂载曲库 BGM：" + (label || url), true);
+		updatePlayhead();
+		return true;
+	}
+
 	function toggleBgm() {
 		if (!els.bgmAudio || !els.bgmAudio.src) {
-			setStatus("请先加载 BGM", false);
+			setStatus("请先加载 BGM（曲库有音源时会自动挂载）", false);
 			return;
 		}
 		if (els.bgmAudio.paused) {
@@ -1154,6 +1171,7 @@
 		},
 		loadChart,
 		loadFromText,
+		loadBgmFromUrl,
 		getChart,
 		exportJson,
 		setStatus,
