@@ -552,7 +552,24 @@ function syncLivePerfClass() {
 	document.body.classList.toggle("live-perf", isPerfMode());
 }
 
+function flashLanePad(position, count) {
+	const pads = document.querySelectorAll("#judgment_line .lane-pad");
+	if (!pads.length || !(count > 1)) return;
+	const idx = Math.max(0, Math.min(pads.length - 1, Math.round(+position)));
+	const pad = pads[idx];
+	if (!pad) return;
+	pad.classList.remove("pad-flash");
+	requestAnimationFrame(function () {
+		pad.classList.add("pad-flash");
+	});
+	clearTimeout(pad._flashTimer);
+	pad._flashTimer = setTimeout(function () {
+		pad.classList.remove("pad-flash");
+	}, 180);
+}
+
 function popTapEffect(position, count, effect) {
+	flashLanePad(position, count);
 	let a = effectTemplate.cloneNode(true);
 	let angle = (270 + 120 * position / (count - 1)) * Math.PI / 180;
 	a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
@@ -569,7 +586,9 @@ function popTapEffect(position, count, effect) {
 	if (star && kind === "hit-flick") star.src = "assets/official_fx/music_fx_five_star.png";
 	if (document.body.classList.contains("live-perf"))
 		a.classList.add("hit-lite");
-	judgmentLine.append(a);
+	const layer = document.getElementById("hit_fx_layer") || judgmentLine[0] || judgmentLine;
+	if (layer && layer.appendChild) layer.appendChild(a);
+	else judgmentLine.append(a);
 	setTimeout(function () {
 		a.remove();
 	}, document.body.classList.contains("live-perf") ? 320 : 480);

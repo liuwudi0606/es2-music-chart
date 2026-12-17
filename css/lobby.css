@@ -163,6 +163,8 @@
 
 .song-list {
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding-right: 4px;
   min-height: 0;
   height: 100%;
@@ -991,15 +993,60 @@ body.lobby-settings-open #menu .container.menu-theme {
   .lobby-body {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(180px, 34vh) auto auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
   .song-list,
   .song-detail {
     grid-row: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
   }
   .detail-head {
     grid-template-columns: 88px 1fr;
   }
   .lobby-stage {
     flex-wrap: wrap;
+  }
+}
+
+/* 手机横屏：空屏划不动 —— 整页可滑，歌单占满高度，藏装饰台 */
+@media (max-width: 960px) and (orientation: landscape) and (max-height: 520px) {
+  .lobby-top {
+    padding: 8px 14px;
+    flex-wrap: wrap;
+  }
+  .lobby-brand {
+    font-size: 16px;
+  }
+  .lobby-actions button {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .lobby-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    grid-template-rows: 1fr;
+    overflow: hidden;
+    padding: 10px 14px 12px;
+  }
+  .song-list {
+    grid-row: 1;
+    grid-column: 1;
+    height: 100%;
+    max-height: none;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .song-detail {
+    grid-row: 1;
+    grid-column: 2;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .lobby-stage {
+    display: none !important;
   }
 }

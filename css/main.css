@@ -7,7 +7,20 @@
 	font-family: sans-serif;
 }
 
-html, body, #board, #touch_area {
+html, body {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	overscroll-behavior: none;
+	/* 大厅要能滑动；Live 再由 #touch_area 禁手势 */
+	touch-action: manipulation;
+}
+
+#board, #touch_area {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -17,6 +30,12 @@ html, body, #board, #touch_area {
 	padding: 0;
 	overscroll-behavior: none;
 	touch-action: none;
+}
+
+body.lobby-open,
+body.lobby-settings-open {
+	touch-action: pan-y manipulation;
+	overflow: hidden;
 }
 
 #board *, #touch_area * {
@@ -245,6 +264,13 @@ body.has-video-bg #live_bg .live-bg-ring {
 	filter: hue-rotate(28deg) saturate(1.35) drop-shadow(0 0 calc(1.1 * var(--ruler)) rgba(255, 220, 120, 0.85));
 }
 
+.mark.lane-pad.pad-flash {
+	opacity: 1;
+	filter: brightness(1.85) saturate(1.25) drop-shadow(0 0 calc(1.4 * var(--ruler)) rgba(180, 240, 255, 0.95));
+	transform: translate(-50%, -50%) scale(1.18);
+	transition: transform 0.08s ease-out, filter 0.08s ease-out, opacity 0.08s ease-out;
+}
+
 .mark.effect {
 	width: calc(30 * var(--note-size) * var(--ruler));
 	height: calc(30 * var(--note-size) * var(--ruler));
@@ -269,7 +295,23 @@ body.has-video-bg #live_bg .live-bg-ring {
 	transform: translate(-50%, -50%);
 	object-fit: contain;
 	pointer-events: none;
-	mix-blend-mode: screen;
+	/* 手机 WebView 上 screen 常几乎看不见，改为加亮叠加 */
+	mix-blend-mode: plus-lighter;
+}
+
+@supports not (mix-blend-mode: plus-lighter) {
+	.mark.effect.official-hit img {
+		mix-blend-mode: screen;
+		filter: brightness(1.35) contrast(1.1);
+	}
+}
+
+#hit_fx_layer {
+	position: absolute;
+	inset: 0;
+	z-index: 6;
+	pointer-events: none;
+	overflow: visible;
 }
 
 .mark.effect.official-hit .hit-burst {
@@ -1368,15 +1410,14 @@ body.live-perf #line.judgment-arc.ensemble img {
 	filter: none !important;
 }
 body.live-perf .mark.effect.official-hit {
-	/* 保留官方打击反馈，仅缩短/简化 */
 	animation-duration: 0.28s;
 }
-body.live-perf .mark.effect.official-hit.hit-lite .hit-ring,
-body.live-perf .mark.effect.official-hit.hit-lite .hit-star {
+body.live-perf .mark.effect.official-hit.hit-lite .hit-ring {
 	display: none;
 }
 body.live-perf .mark.effect.official-hit img {
-	mix-blend-mode: normal;
+	mix-blend-mode: plus-lighter;
+	filter: brightness(1.25);
 }
 body.live-perf .note.note-img {
 	/* 用 transform 缩放，少改 width/height 触发布局 */
