@@ -1038,7 +1038,10 @@ $("#close_menu").on("click", function() {
 		}
 	}
 	catch (e) {
-		alert(Globals.getTranslation("CHART_ERROR", document.documentElement.lang) + e);
+		{
+			const msg = (Globals.getTranslation("CHART_ERROR", document.documentElement.lang || "zh-Hans") || "谱面载入失败：") + e;
+			if (String(msg).trim()) alert(msg);
+		}
 	}
 })
 

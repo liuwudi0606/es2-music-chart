@@ -27,8 +27,7 @@ function _local(tag) {
 
 	playerDOM.oncanplaythrough = function () {
 		if (loading) {
-			if (!suppressAlert)
-				alert(Globals.getTranslation("LOAD_SUCCESS", document.documentElement.lang));
+			notifyLoad(suppressAlert ? "" : "LOAD_SUCCESS");
 			loading = false;
 			suppressAlert = false;
 			if (window.__lobbyAutoStart) {
@@ -41,8 +40,7 @@ function _local(tag) {
 		}
 	};
 	playerDOM.onerror = function () {
-		if (!suppressAlert)
-			alert(Globals.getTranslation("LOAD_FAILED", document.documentElement.lang));
+		notifyLoad(suppressAlert ? "" : "LOAD_FAILED");
 		loading = false;
 		suppressAlert = false;
 	};
@@ -69,6 +67,15 @@ function _local(tag) {
 	};
 }
 
+function notifyLoad(key) {
+	if (!key) return;
+	try {
+		const lang = document.documentElement.lang || "zh-Hans";
+		const msg = (window.Globals && Globals.getTranslation(key, lang)) || "";
+		if (msg) alert(msg);
+	} catch (e) {}
+}
+
 let VideoSource = null;
 let YouTubeVideoSource = null;
 let LocalVideoSource = _local("local_video");
@@ -93,8 +100,7 @@ function onYouTubeIframeAPIReady() {
 				onStateChange(e) {
 					if (e.data == 5) {
 						if (loading) {
-							if (!suppressAlert)
-								alert(Globals.getTranslation("LOAD_SUCCESS", document.documentElement.lang));
+							notifyLoad(suppressAlert ? "" : "LOAD_SUCCESS");
 							loading = false;
 							suppressAlert = false;
 							if (window.__lobbyAutoStart) {
@@ -112,8 +118,9 @@ function onYouTubeIframeAPIReady() {
 						stopLoop(false);
 				},
 				onError(e) {
-					if (initialized && !suppressAlert)
-						alert(Globals.getTranslation("LOAD_FAILED", document.documentElement.lang));
+					// 初始化空播放器也会报错，未真正 loadSource 时不要弹窗
+					if (initialized && loading && !suppressAlert)
+						notifyLoad("LOAD_FAILED");
 					loading = false;
 					suppressAlert = false;
 				}
@@ -123,9 +130,7 @@ function onYouTubeIframeAPIReady() {
 				controls: 0,
 				disablekb: 1,
 				rel: 0,
-				playsinline: 1,
-				listType: "playlist",
-				playlist: ""
+				playsinline: 1
 			}
 		});
 

@@ -271,8 +271,10 @@ const Globals = (function() {
 		if (!(key in wordings))
 			return "";
 		if (!(lang in wordings._))
+			lang = "zh-Hans";
+		if (!(lang in wordings._))
 			return "";
-		return wordings[key][lang].replace(/\{(\d+)\}/g, function(a, b) {
+		return (wordings[key][lang] || wordings[key]["zh-Hans"] || "").replace(/\{(\d+)\}/g, function(a, b) {
 			return replaces[b] || "";
 		});
 	}
