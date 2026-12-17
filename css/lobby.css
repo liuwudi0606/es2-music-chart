@@ -471,52 +471,34 @@
   word-break: break-all;
 }
 
-.detail-offset {
+/* 对齐官服选曲：作词 / 作曲 / 编曲 / 演唱；空位显示 — */
+.detail-credits {
   padding: 10px 12px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.06);
+  display: grid;
+  gap: 8px;
 }
 
-.detail-offset .k {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-
-.detail-offset-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.detail-offset-row input[type="number"] {
-  width: 96px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(140, 210, 255, 0.28);
-  background: rgba(7, 16, 24, 0.65);
-  color: var(--text);
-  font: inherit;
-}
-
-.detail-offset-row button {
-  border: 1px solid rgba(140, 210, 255, 0.28);
-  background: transparent;
-  color: var(--text);
-  border-radius: 8px;
-  padding: 6px 10px;
-  cursor: pointer;
-  font: inherit;
-}
-
-.detail-offset-hint {
-  margin: 8px 0 0;
-  font-size: 11px;
+.detail-credits .credit-row {
+  display: grid;
+  grid-template-columns: 3.2em 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
   line-height: 1.45;
+}
+
+.detail-credits .credit-row .k {
   color: var(--muted);
+  font-size: 12px;
+}
+
+.detail-credits .credit-row .v {
+  color: var(--text);
+  font-weight: 600;
+  word-break: break-word;
 }
 
 .detail-appear {

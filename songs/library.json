@@ -11,8 +11,10 @@
       "sourceType": "local_audio",
       "chartOffset": 0,
       "credits": {
-        "lyric": "官方谱面 SongId=17 · Easy 118 键约至 55s",
-        "compose": "官方曲音源约 118s（CRI AWB → mp3）；谱面结束后仍播完 BGM"
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": ""
       },
       "diffs": [
         {
@@ -33,8 +35,10 @@
       "sourceType": "local_audio",
       "chartOffset": 0,
       "credits": {
-        "lyric": "-",
-        "compose": "本地节拍器 120BPM"
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": ""
       },
       "diffs": [
         {

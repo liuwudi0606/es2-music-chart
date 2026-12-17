@@ -151,6 +151,8 @@
 			return;
 		}
 		const c = selectedSong.credits || {};
+		const creditLine = (label, val) =>
+			`<div class="credit-row"><span class="k">${label}</span><span class="v">${esc(val && String(val).trim() ? val : "—")}</span></div>`;
 		const chartPath = selectedDiff ? selectedDiff.chart : "";
 		const diffs = selectedSong.diffs
 			.map((d) => {
@@ -165,8 +167,7 @@
 			`<img src="${esc(selectedSong.jacket)}" alt="">` +
 			`<div>` +
 			`<h2>${esc(selectedSong.title)}</h2>` +
-			`<p class="meta">${esc(selectedSong.titleEn || "")}<br>${esc(selectedSong.unit || "")}<br>` +
-			`作词：${c.lyric || "-"}<br>作曲/编曲：${c.compose || "-"}</p>` +
+			`<p class="meta">${esc(selectedSong.titleEn || "")}${selectedSong.unit ? "<br>" + esc(selectedSong.unit) : ""}</p>` +
 			`<div class="detail-tags">` +
 			`<span class="level-pill">Lv. ${selectedDiff ? selectedDiff.level : "-"}</span>` +
 			`<span class="tag-pill official">官方 JSON</span>` +
@@ -179,15 +180,11 @@
 			`<div class="stat"><span class="k">键数 / 音符</span><span class="v" id="detail_notes">读取中…</span></div>` +
 			`<div class="stat"><span class="k">音源</span><span class="v">${sourceLabel(selectedSong)}</span></div>` +
 			`</div>` +
-			`<div class="detail-offset">` +
-			`<label class="k" for="detail_chart_offset">曲目偏移（秒）</label>` +
-			`<div class="detail-offset-row">` +
-			`<button type="button" id="btn_offset_minus" class="ghost" title="-10ms">−</button>` +
-			`<input type="number" id="detail_chart_offset" step="0.01" min="-3" max="3" value="${effectiveChartOffset(selectedSong)}">` +
-			`<button type="button" id="btn_offset_plus" class="ghost" title="+10ms">+</button>` +
-			`<button type="button" id="btn_offset_reset_song" class="ghost">恢复默认</button>` +
-			`</div>` +
-			`<p class="detail-offset-hint">正值=谱面更早；仅保存在本机，不写回 library.json（默认 ${libraryChartOffset(selectedSong)}s）</p>` +
+			`<div class="detail-credits" aria-label="曲目信息">` +
+			creditLine("作词", c.lyric) +
+			creditLine("作曲", c.compose) +
+			creditLine("编曲", c.arrange) +
+			creditLine("演唱", c.vocal || c.singer || selectedSong.unit) +
 			`</div>` +
 			`<div class="detail-appear" id="detail_appear">` +
 			`<p class="detail-appear-hint">进 Live 前先选外观（带预览）</p>` +
@@ -230,50 +227,8 @@
 				renderDetail();
 			};
 		});
-		const offsetInput = $("#detail_chart_offset");
-		const commitOffset = () => {
-			if (!offsetInput || !selectedSong) return;
-			const v = saveChartOffset(selectedSong, offsetInput.value);
-			offsetInput.value = String(v);
-		};
-		if (offsetInput) {
-			offsetInput.onchange = commitOffset;
-			offsetInput.onkeydown = (e) => {
-				if (e.key === "Enter") {
-					e.preventDefault();
-					commitOffset();
-					offsetInput.blur();
-				}
-			};
-		}
-		const minus = $("#btn_offset_minus");
-		const plus = $("#btn_offset_plus");
-		if (minus) {
-			minus.onclick = () => {
-				if (!offsetInput) return;
-				offsetInput.value = String(Math.round((+offsetInput.value - 0.01) * 1000) / 1000);
-				commitOffset();
-			};
-		}
-		if (plus) {
-			plus.onclick = () => {
-				if (!offsetInput) return;
-				offsetInput.value = String(Math.round((+offsetInput.value + 0.01) * 1000) / 1000);
-				commitOffset();
-			};
-		}
-		const resetSong = $("#btn_offset_reset_song");
-		if (resetSong) {
-			resetSong.onclick = () => {
-				if (!selectedSong) return;
-				try {
-					window.localStorage.removeItem(songOffsetStorageKey(selectedSong));
-				} catch (e) {}
-				delete selectedSong._chartOffsetLocal;
-				if (offsetInput) offsetInput.value = String(libraryChartOffset(selectedSong));
-				applySongOffset(selectedSong);
-			};
-		}
+		// 曲目偏移只走 library.json / 播放设置里的全局延迟，首屏不再提供逐曲微调
+		applySongOffset(selectedSong);
 		$("#btn_confirm_play").onclick = startPlayFlow;
 		$("#btn_edit_chart").onclick = openEditorForSelected;
 		const lobbyJl = $("#lobby_judge_line");
@@ -511,7 +466,13 @@
 		$("#loading_title").textContent = selectedSong.title;
 		$("#loading_diff").textContent = selectedDiff.diff;
 		const c = selectedSong.credits || {};
-		$("#loading_credits").textContent = `作词：${c.lyric || "-"}　作曲/编曲：${c.compose || "-"}`;
+		const parts = [];
+		if (c.lyric) parts.push("作词：" + c.lyric);
+		if (c.compose) parts.push("作曲：" + c.compose);
+		if (c.arrange) parts.push("编曲：" + c.arrange);
+		const vocal = c.vocal || c.singer;
+		if (vocal) parts.push("演唱：" + vocal);
+		$("#loading_credits").textContent = parts.length ? parts.join("　") : (selectedSong.unit || "");
 		// 先同步外观选项，再加载背景+判定线/音符，避免「先加载通用再选」导致重载
 		syncLoadingAppearFromMenu();
 		setLiveBackground(selectedSong);
@@ -790,7 +751,12 @@
 				jacket,
 				sourceType: audio ? "local_audio" : "chart_only",
 				chartOffset: 0,
-				credits: { lyric: "-", compose: bgmFile ? bgmFile.name : "未加载 BGM" },
+				credits: {
+					lyric: "",
+					compose: "",
+					arrange: "",
+					vocal: ""
+				},
 				diffs: [{ diff, level, chart: CUSTOM_CHART_PATH }],
 				keyCount,
 				_custom: true,
