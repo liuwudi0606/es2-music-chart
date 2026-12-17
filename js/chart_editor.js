@@ -746,20 +746,47 @@
 		const dur = els.bgmAudio.duration;
 		if (Number.isFinite(dur) && dur > 0) sec = Math.min(sec, Math.max(0, dur - 0.05));
 		sec = Math.max(0, sec);
+		// 播放中直接改 currentTime 常被忽略（录屏：红线回 0，音频仍 7.x 秒）
+		const wasPlaying = !els.bgmAudio.paused && !els.bgmAudio.ended;
 		try {
-			// ended 后直接改 currentTime 在部分浏览器无效，先 pause 清 ended
-			if (els.bgmAudio.ended) {
-				try {
-					els.bgmAudio.pause();
-				} catch (e0) {}
-			}
-			els.bgmAudio.currentTime = sec;
-			// 仍卡在曲尾时再强制一次（iOS / 部分 Chromium）
-			if (Math.abs(els.bgmAudio.currentTime - sec) > 0.25 && Number.isFinite(dur)) {
-				els.bgmAudio.load();
+			els.bgmAudio.pause();
+		} catch (e0) {}
+		const applySec = function () {
+			try {
 				els.bgmAudio.currentTime = sec;
-			}
-		} catch (e) {}
+			} catch (e1) {}
+		};
+		applySec();
+		// 曲尾 / ended 态：load 后再定位
+		if (els.bgmAudio.ended || (Number.isFinite(dur) && Math.abs(els.bgmAudio.currentTime - sec) > 0.25)) {
+			try {
+				els.bgmAudio.load();
+			} catch (e2) {}
+			const onReady = function () {
+				els.bgmAudio.removeEventListener("loadeddata", onReady);
+				els.bgmAudio.removeEventListener("canplay", onReady);
+				applySec();
+				if (wasPlaying) {
+					const p = els.bgmAudio.play();
+					if (p && p.catch) p.catch(function () {});
+					loopPlayhead();
+				}
+				updatePlayhead();
+			};
+			els.bgmAudio.addEventListener("loadeddata", onReady);
+			els.bgmAudio.addEventListener("canplay", onReady);
+			// 同步兜底（部分浏览器 load 后立即可 seek）
+			applySec();
+		} else if (wasPlaying) {
+			const p = els.bgmAudio.play();
+			if (p && p.catch) p.catch(function () {});
+			loopPlayhead();
+		}
+		// 下一帧再校验一次
+		requestAnimationFrame(function () {
+			if (Math.abs(els.bgmAudio.currentTime - sec) > 0.3) applySec();
+			updatePlayhead();
+		});
 		lastSeCrossMs = null;
 	}
 
@@ -768,9 +795,24 @@
 			setStatus("请先加载 BGM 再定位播放头", false);
 			return;
 		}
-		setAudioToChartMs(ms);
+		const target = Math.max(0, Math.round(ms));
+		setAudioToChartMs(target);
 		updatePlayhead();
 		ensurePlayheadVisible();
+		const got = chartTimeMsFromAudio();
+		if (Math.abs(got - target) > 80) {
+			setStatus("定位目标 " + target + "ms，音频仍在 " + got + "ms（已重试）", false);
+		}
+	}
+
+	/** 红线+音频一并回到谱面 0（首拍） */
+	function seekToFirstBeat() {
+		if (!els.bgmAudio || !els.bgmAudio.src) {
+			setStatus("请先加载 BGM", false);
+			return;
+		}
+		seekChartMs(0);
+		setStatus("已回首拍：谱面 0ms / 音频 " + fmtAudioTime(els.bgmAudio.currentTime), true);
 	}
 
 	function onPlayheadPointerDown(e) {
@@ -1398,6 +1440,8 @@
 		$("#btn_editor_bgm").onclick = () => els.bgmFile && els.bgmFile.click();
 		$("#btn_editor_bgm_play").onclick = toggleBgm;
 		$("#btn_editor_mark_t").onclick = markFirstBeat;
+		const btnToFirst = $("#btn_editor_to_first");
+		if (btnToFirst) btnToFirst.onclick = seekToFirstBeat;
 		const loopABtn = $("#btn_editor_loop_a");
 		const loopBBtn = $("#btn_editor_loop_b");
 		const loopClrBtn = $("#btn_editor_loop_clear");

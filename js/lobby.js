@@ -189,8 +189,31 @@
 			`</div>` +
 			`<p class="detail-offset-hint">正值=谱面更早；仅保存在本机，不写回 library.json（默认 ${libraryChartOffset(selectedSong)}s）</p>` +
 			`</div>` +
+			`<div class="detail-appear" id="detail_appear">` +
+			`<p class="detail-appear-hint">进 Live 前先选外观（带预览）</p>` +
+			`<div class="detail-appear-row">` +
+			`<label>判定线<select id="lobby_judge_line" aria-label="判定线样式">` +
+			`<option value="a">TYPE A</option><option value="b">TYPE B</option><option value="b_bright">TYPE B 亮</option>` +
+			`<option value="april2020">April 2020</option><option value="april2022">April 2022</option>` +
+			`</select></label>` +
+			`<img id="lobby_jl_preview" class="detail-appear-preview" alt="判定线预览" draggable="false">` +
+			`</div>` +
+			`<div class="detail-appear-row">` +
+			`<label>音符<select id="lobby_note_skin" aria-label="音符样式">` +
+			`<option value="a">TYPE A</option><option value="b">TYPE B</option><option value="c">TYPE C</option>` +
+			`<option value="d">TYPE D</option><option value="e">TYPE E</option><option value="f">TYPE F</option>` +
+			`<option value="g">TYPE G</option><option value="h">TYPE H</option>` +
+			`<option value="bebeduck">小鸭</option><option value="anipop">Anipop</option><option value="azuki">Azuki</option>` +
+			`<option value="cyber">Cyber</option><option value="feirenzai">非人哉</option><option value="luoxiaohei">罗小黑</option>` +
+			`<option value="pengsoo">Pengsoo</option><option value="wadada">Wadada</option>` +
+			`<option value="springfes_2023">SpringFes 2023</option><option value="springfes_2025_cyber">SpringFes 2025 Cyber</option>` +
+			`<option value="springfes_2026">SpringFes 2026</option>` +
+			`</select></label>` +
+			`<img id="lobby_ns_preview" class="detail-appear-preview" alt="音符预览" draggable="false">` +
+			`</div>` +
+			`</div>` +
 			`<p class="detail-path">${chartPath === CUSTOM_CHART_PATH ? "（本机原创谱面）" : esc(chartPath) || "（未指定谱面）"}</p>` +
-			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：可先「播放设置」→ 选难度 → 确定 → 设置里调速度/延迟 → 关闭并播放。</p>` +
+			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：选外观 → 可选「播放设置」→ 确定 → 关闭并播放。</p>` +
 			`<div class="detail-actions">` +
 			`<button type="button" id="btn_edit_chart" class="ghost">编辑谱面</button>` +
 			`<button type="button" id="btn_confirm_play">确定</button>` +
@@ -253,6 +276,23 @@
 		}
 		$("#btn_confirm_play").onclick = startPlayFlow;
 		$("#btn_edit_chart").onclick = openEditorForSelected;
+		const lobbyJl = $("#lobby_judge_line");
+		const lobbyNs = $("#lobby_note_skin");
+		if (lobbyJl) {
+			lobbyJl.onchange = () => {
+				applyLobbyAppearToMenu();
+				const pj = $("#lobby_jl_preview");
+				if (pj) pj.src = lobbyJlPreviewSrc(lobbyJl.value);
+			};
+		}
+		if (lobbyNs) {
+			lobbyNs.onchange = () => {
+				applyLobbyAppearToMenu();
+				const pn = $("#lobby_ns_preview");
+				if (pn) pn.src = lobbyNsPreviewSrc(lobbyNs.value);
+			};
+		}
+		syncLobbyAppearFromMenu();
 		fillChartStats(chartPath);
 	}
 
@@ -382,16 +422,70 @@
 		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(base);
 	}
 
+	function lobbyJlPreviewSrc(id) {
+		const map = {
+			a: "assets/official_notes/line_preview_A.png",
+			b: "assets/official_notes/line_preview_B.png",
+			b_bright: "assets/official_notes/line_preview_B.png",
+			april2020: "assets/official_notes/line_preview_April2020.png",
+			april2022: "assets/official_notes/line_preview_April2022.png"
+		};
+		return map[id] || map.a;
+	}
+
+	function lobbyNsPreviewSrc(id) {
+		return "assets/official_notes/notes_preview_" + (id || "a") + ".png";
+	}
+
+	function syncLobbyAppearFromMenu() {
+		const jl = document.getElementById("judge_line");
+		const ns = document.getElementById("note_skin");
+		const lj = document.getElementById("lobby_judge_line");
+		const ln = document.getElementById("lobby_note_skin");
+		if (jl && lj) lj.value = jl.value || "a";
+		if (ns && ln) ln.value = ns.value || "a";
+		const pj = document.getElementById("lobby_jl_preview");
+		const pn = document.getElementById("lobby_ns_preview");
+		if (pj && lj) pj.src = lobbyJlPreviewSrc(lj.value);
+		if (pn && ln) pn.src = lobbyNsPreviewSrc(ln.value);
+	}
+
+	function applyLobbyAppearToMenu() {
+		const jl = document.getElementById("judge_line");
+		const ns = document.getElementById("note_skin");
+		const lj = document.getElementById("lobby_judge_line");
+		const ln = document.getElementById("lobby_note_skin");
+		if (jl && lj && lj.value && jl.value !== lj.value) {
+			jl.value = lj.value;
+			try { window.jQuery(jl).trigger("change"); } catch (e) {}
+		}
+		if (ns && ln && ln.value && ns.value !== ln.value) {
+			ns.value = ln.value;
+			try { window.jQuery(ns).trigger("change"); } catch (e) {}
+		}
+		const ljl = document.getElementById("loading_judge_line");
+		const lns = document.getElementById("loading_note_skin");
+		if (ljl && lj) ljl.value = lj.value || "a";
+		if (lns && ln) lns.value = ln.value || "a";
+	}
+
 	function syncLoadingAppearFromMenu() {
 		const jl = document.getElementById("judge_line");
 		const ns = document.getElementById("note_skin");
 		const ljl = document.getElementById("loading_judge_line");
 		const lns = document.getElementById("loading_note_skin");
-		if (jl && ljl) ljl.value = jl.value || "a";
-		if (ns && lns) lns.value = ns.value || "a";
+		const lj = document.getElementById("lobby_judge_line");
+		const ln = document.getElementById("lobby_note_skin");
+		const srcJl = (lj && lj.value) || (jl && jl.value) || "a";
+		const srcNs = (ln && ln.value) || (ns && ns.value) || "a";
+		if (ljl) ljl.value = srcJl;
+		if (lns) lns.value = srcNs;
+		if (jl) jl.value = srcJl;
+		if (ns) ns.value = srcNs;
 	}
 
 	function applyLoadingAppearToMenu() {
+		applyLobbyAppearToMenu();
 		const jl = document.getElementById("judge_line");
 		const ns = document.getElementById("note_skin");
 		const ljl = document.getElementById("loading_judge_line");

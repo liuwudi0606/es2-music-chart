@@ -699,7 +699,7 @@ function popTapEffect(position, count, effect) {
 		a.remove();
 	};
 	a.addEventListener("animationend", kill, { once: true });
-	setTimeout(kill, lite ? 280 : 420);
+	setTimeout(kill, lite ? 320 : 520);
 }
 
 const COMBO_DIGIT_BASE = "assets/official_notes/musicgame_combo_text_";
@@ -835,6 +835,8 @@ function ensureScoreGaugeChrome(difficulty, overS, challenge) {
 		gaugeB.css({left: `calc(${grades[2] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
 		gaugeC.css({left: `calc(${grades[1] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
 		grads.show();
+		// S 刻度在条末；此前未写 gradS，看起来像「积分条解不出来」
+		gradS.attr("d", `M${0.975 * 973 + 10},10 l0,40 Z`);
 		gradA.attr("d", `M${grades[3] / grades[4] * 973 + 10},10 l0,40 Z`);
 		gradB.attr("d", `M${grades[2] / grades[4] * 973 + 10},10 l0,40 Z`);
 		gradC.attr("d", `M${grades[1] / grades[4] * 973 + 10},10 l0,40 Z`);
@@ -862,9 +864,13 @@ function showScore(score, difficulty) {
 	}
 	if (width !== _lastScoreWidth) {
 		_lastScoreWidth = width;
+		const w = Math.max(0, width);
+		// mask 裁切 + 直接改 fill 宽，双写避免部分浏览器 mask 不刷新
 		const el = scoreGaugeRect && scoreGaugeRect[0];
-		if (el) el.setAttribute("width", width);
-		else scoreGaugeRect.attr("width", width);
+		if (el) el.setAttribute("width", w);
+		else if (scoreGaugeRect && scoreGaugeRect.attr) scoreGaugeRect.attr("width", w);
+		if (gaugeFill && gaugeFill[0]) gaugeFill[0].setAttribute("width", w);
+		else if (gaugeFill && gaugeFill.attr) gaugeFill.attr("width", w);
 	}
 }
 
@@ -899,6 +905,28 @@ function setJudgmentFlash(c, w, fs) {
 		_judgeEl.style.display = "";
 	}
 	if (_judgeFsEl) _judgeFsEl.dataset.judge = fs || "";
+}
+
+let _hitScoreEl = null;
+let _hitScoreTimer = 0;
+/** 判定下方弹出本键加分（官服 PERFECT +9097 一类） */
+function showHitScoreDelta(delta) {
+	if (!_hitScoreEl) _hitScoreEl = document.getElementById("hit_score_delta");
+	if (!_hitScoreEl) return;
+	const n = Math.round(+delta || 0);
+	if (!(n > 0)) {
+		_hitScoreEl.classList.remove("show");
+		_hitScoreEl.textContent = "";
+		return;
+	}
+	_hitScoreEl.textContent = "+" + n;
+	_hitScoreEl.classList.remove("show");
+	void _hitScoreEl.offsetWidth;
+	_hitScoreEl.classList.add("show");
+	clearTimeout(_hitScoreTimer);
+	_hitScoreTimer = setTimeout(function () {
+		_hitScoreEl.classList.remove("show");
+	}, 720);
 }
 
 let touches = {};
@@ -1275,10 +1303,13 @@ function addScore(note, judgment, fs) {
 			mult += i[1] / 100;
 	}
 
+	const prevScore = score;
+	let hitGain = 0;
 	const nextScore =
 		isChallenge && !playMode
 			? Math.floor(10000 * (aaScore += a * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type]) / totalCount)
-			: (score += bankerRound(bankerRound(stats * 2 / totalCount) * mult * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type] * m));
+			: (score += (hitGain = bankerRound(bankerRound(stats * 2 / totalCount) * mult * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type] * m)));
+	if (isChallenge && !playMode) hitGain = Math.max(0, nextScore - prevScore);
 	const diff = +chartDiffSelect.val();
 	// 全彩粘性：非 Perfect 档（红/黄等）破彩后本局一律白字，不再「打彩出彩、打普通出白」
 	if (judgment > 0 && judgment < 4) comboColorAlive = false;
@@ -1296,6 +1327,8 @@ function addScore(note, judgment, fs) {
 			setComboVisible(false);
 		}
 		setJudgmentFlash(c, w, judgmentFS);
+		if (judgment > 1) showHitScoreDelta(hitGain);
+		else showHitScoreDelta(0);
 		if (!lite) {
 			const comboEl = document.getElementById("combo");
 			if (comboEl && combo > 0) {

@@ -133,6 +133,7 @@
 				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
 				<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
 				<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
+				<button type="button" id="btn_editor_to_first" title="红线与 BGM 回到谱面 0">回首拍</button>
 				<button type="button" id="btn_editor_loop_a" title="把当前播放头设为循环起点">循环A</button>
 				<button type="button" id="btn_editor_loop_b" title="把当前播放头设为循环终点，播到 B 跳回 A">循环B</button>
 				<button type="button" id="btn_editor_loop_clear" class="ghost">清循环</button>
@@ -526,6 +527,7 @@
 				</div>
 				<div id="judgment" class="center perfect official-judge" data-judge="PERFECT">
 					<div id="judgment_fs" class="fastslow" data-judge="FAST"></div>
+					<div id="hit_score_delta" class="hit-score-delta" aria-hidden="true"></div>
 					<div id="judgment_sp" class="support">♪ SUPPORT</div>
 				</div>
 			</div>

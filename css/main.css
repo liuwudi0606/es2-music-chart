@@ -281,11 +281,13 @@ body.has-video-bg #live_bg .live-bg-ring {
 .mark.effect.official-hit {
 	display: block;
 	opacity: 1;
-	width: calc(18 * var(--note-size) * var(--ruler));
-	height: calc(18 * var(--note-size) * var(--ruler));
-	animation: official-hit 0.42s ease-out 1 forwards;
+	/* 原先 18 太小，对照官服几乎看不清；加大到接近键位直径 */
+	width: calc(28 * var(--note-size) * var(--ruler));
+	height: calc(28 * var(--note-size) * var(--ruler));
+	animation: official-hit 0.48s ease-out 1 forwards;
 	pointer-events: none;
 	z-index: 8;
+	filter: drop-shadow(0 0 calc(1.2 * var(--ruler)) rgba(255, 220, 140, 0.85));
 }
 
 .mark.effect.official-hit img {
@@ -297,12 +299,13 @@ body.has-video-bg #live_bg .live-bg-ring {
 	pointer-events: none;
 	/* 手机 WebView 上 screen 常几乎看不见，改为加亮叠加 */
 	mix-blend-mode: plus-lighter;
+	filter: brightness(1.25) contrast(1.08);
 }
 
 @supports not (mix-blend-mode: plus-lighter) {
 	.mark.effect.official-hit img {
 		mix-blend-mode: screen;
-		filter: brightness(1.35) contrast(1.1);
+		filter: brightness(1.55) contrast(1.15);
 	}
 }
 
@@ -385,6 +388,35 @@ body.has-video-bg #live_bg .live-bg-ring {
 #judgment.official-judge::before,
 #judgment.official-judge::after {
 	content: none !important;
+}
+
+/* 官服：判定字下方实时显示本键加分，如 +9097 */
+.hit-score-delta {
+	position: absolute;
+	left: 50%;
+	top: calc(100% + 0.6 * var(--ruler));
+	transform: translateX(-50%);
+	min-width: calc(18 * var(--ruler));
+	text-align: center;
+	font-weight: 800;
+	font-size: calc(3.6 * var(--ruler));
+	line-height: 1;
+	color: #fff;
+	text-shadow:
+		0 0 calc(0.6 * var(--ruler)) rgba(120, 200, 255, 0.95),
+		0 0 calc(1.2 * var(--ruler)) rgba(255, 180, 80, 0.55);
+	opacity: 0;
+	pointer-events: none;
+	white-space: nowrap;
+}
+.hit-score-delta.show {
+	animation: hit-score-pop 0.7s ease-out 1 forwards;
+}
+@keyframes hit-score-pop {
+	0% { opacity: 0; transform: translateX(-50%) translateY(0.6em) scale(0.85); }
+	18% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
+	70% { opacity: 1; transform: translateX(-50%) translateY(-0.15em) scale(1); }
+	100% { opacity: 0; transform: translateX(-50%) translateY(-0.55em) scale(0.98); }
 }
 #judgment.official-judge.amazing { background-image: url("../assets/official_notes/musicgame_icon_judge_amazing.png"); }
 #judgment.official-judge.perfect { background-image: url("../assets/official_notes/musicgame_icon_judge_perfect.png"); }
@@ -1129,12 +1161,13 @@ button {
 }
 
 .hide-ui {
-	opacity: 0;
+	opacity: 0 !important;
+	visibility: hidden !important;
 	animation: hide 0.3s ease 1;
-	pointer-events: none;
+	pointer-events: none !important;
 }
 
-/* 特殊演出成功：判定线/键位随 hide-ui 隐藏；结束前提前恢复见 JS */
+/* 特殊演出：光效层始终藏；判定线靠 hide-ui，结束前可提前 removeClass 恢复 */
 body.ensemble-playing #hit_fx_layer {
 	opacity: 0 !important;
 	visibility: hidden !important;
