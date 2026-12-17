@@ -341,6 +341,120 @@ function refreshSePools() {
 	flickSELength = flickSE.length;
 }
 
+/** Web Audio 打击音：避免手机上 HTMLAudio.play() 抢 BGM 造成「点一下顿一下」 */
+let seAudioCtx = null;
+let seGain = null;
+let seBuffers = Object.create(null);
+let seBuffersPack = "";
+let seBuffersLoading = null;
+let seHoldNode = null;
+let seUseWebAudio = true;
+const SE_BUFFER_KEYS = ["tap", "segment", "flick", "skill", "spp", "hold"];
+
+function getSeAudioCtx() {
+	const AC = window.AudioContext || window.webkitAudioContext;
+	if (!AC) return null;
+	if (!seAudioCtx) {
+		seAudioCtx = new AC();
+		seGain = seAudioCtx.createGain();
+		seGain.connect(seAudioCtx.destination);
+	}
+	return seAudioCtx;
+}
+
+function resumeSeCtx() {
+	const ctx = getSeAudioCtx();
+	if (!ctx) return;
+	if (ctx.state === "suspended") {
+		const p = ctx.resume();
+		if (p && p.catch) p.catch(function () {});
+	}
+}
+
+function setSeGainFromVolume(v) {
+	if (!seGain) return;
+	const vol = Math.max(0, Math.min(1, (+v || 0) / 100));
+	seGain.gain.value = vol;
+}
+
+function loadSeBuffers(packId) {
+	const ctx = getSeAudioCtx();
+	if (!ctx || !seUseWebAudio) return Promise.resolve(false);
+	const id = SE_PACK_IDS.indexOf(packId) >= 0 ? packId : "se1";
+	if (seBuffersPack === id && SE_BUFFER_KEYS.every((k) => seBuffers[k]))
+		return Promise.resolve(true);
+	const root = "se/packs/" + id + "/";
+	const job = (seBuffersLoading = Promise.all(
+		SE_BUFFER_KEYS.map(function (key) {
+			return fetch(root + key + ".wav")
+				.then(function (r) {
+					if (!r.ok) throw new Error(key);
+					return r.arrayBuffer();
+				})
+				.then(function (ab) {
+					return ctx.decodeAudioData(ab.slice(0));
+				})
+				.then(function (buf) {
+					seBuffers[key] = buf;
+				})
+				.catch(function () {
+					seBuffers[key] = null;
+				});
+		})
+	).then(function () {
+		seBuffersPack = id;
+		if (seBuffersLoading === job) seBuffersLoading = null;
+		return SE_BUFFER_KEYS.some((k) => seBuffers[k]);
+	}));
+	return job;
+}
+
+function playSeBuffer(key) {
+	const ctx = getSeAudioCtx();
+	const buf = seBuffers[key];
+	if (!ctx || !buf || !seGain) return false;
+	try {
+		if (ctx.state === "suspended") ctx.resume();
+		const src = ctx.createBufferSource();
+		src.buffer = buf;
+		src.connect(seGain);
+		src.start(0);
+		return true;
+	} catch (e) {
+		return false;
+	}
+}
+
+function startHoldSeWa() {
+	if (seHoldNode) return true;
+	const ctx = getSeAudioCtx();
+	const buf = seBuffers.hold;
+	if (!ctx || !buf || !seGain) return false;
+	try {
+		if (ctx.state === "suspended") ctx.resume();
+		const src = ctx.createBufferSource();
+		src.buffer = buf;
+		src.loop = true;
+		src.connect(seGain);
+		src.start(0);
+		seHoldNode = src;
+		return true;
+	} catch (e) {
+		return false;
+	}
+}
+
+function stopHoldSeWa() {
+	if (!seHoldNode) return;
+	try {
+		seHoldNode.stop(0);
+	} catch (e) {}
+	try {
+		seHoldNode.disconnect();
+	} catch (e2) {}
+	seHoldNode = null;
+}
+
 function applySePack(id) {
 	sePackId = SE_PACK_IDS.indexOf(id) >= 0 ? id : "se1";
 	const root = "se/packs/" + sePackId + "/";
@@ -352,6 +466,8 @@ function applySePack(id) {
 		"se-spp": "spp.wav",
 		"se-hold": "hold.wav"
 	};
+	stopHoldSeWa();
+	seBuffersPack = "";
 	Object.keys(map).forEach((cls) => {
 		$("." + cls).each(function () {
 			const src = root + map[cls];
@@ -367,6 +483,7 @@ function applySePack(id) {
 	});
 	refreshSePools();
 	setHitSEVolume(+$("#volume").val() || 100);
+	loadSeBuffers(sePackId);
 }
 
 function loadJudgmentLine(count) {
@@ -430,22 +547,37 @@ const COMBO_TAG = {
 	amazing: "assets/official_notes/musicgame_tag_combo_am.png"
 };
 
+let _comboDigitsCache = { str: "", kind: "" };
+
 function renderComboDigits(n, kind) {
 	const box = document.getElementById("combo_num");
 	const tag = document.getElementById("combo_word");
 	if (!box) return;
 	const prefix = kind === "amazing" ? "am_" : kind === "perfect" ? "pf_" : "";
 	const s = String(Math.max(0, n | 0));
-	box.innerHTML = "";
-	for (const ch of s) {
-		const img = document.createElement("img");
-		img.src = COMBO_DIGIT_BASE + prefix + ch + ".png";
-		img.alt = ch;
-		img.draggable = false;
-		box.appendChild(img);
+	if (s === _comboDigitsCache.str && kind === _comboDigitsCache.kind) return;
+	_comboDigitsCache.str = s;
+	_comboDigitsCache.kind = kind;
+	const imgs = box.querySelectorAll("img");
+	if (imgs.length === s.length) {
+		for (let i = 0; i < s.length; i++) {
+			const src = COMBO_DIGIT_BASE + prefix + s[i] + ".png";
+			if (imgs[i].getAttribute("src") !== src) imgs[i].src = src;
+			imgs[i].alt = s[i];
+		}
+	} else {
+		box.innerHTML = "";
+		for (const ch of s) {
+			const img = document.createElement("img");
+			img.src = COMBO_DIGIT_BASE + prefix + ch + ".png";
+			img.alt = ch;
+			img.draggable = false;
+			box.appendChild(img);
+		}
 	}
 	if (tag && tag.tagName === "IMG") {
-		tag.src = COMBO_TAG[kind] || COMBO_TAG.normal;
+		const tsrc = COMBO_TAG[kind] || COMBO_TAG.normal;
+		if (tag.getAttribute("src") !== tsrc) tag.src = tsrc;
 	}
 }
 
@@ -523,6 +655,7 @@ function laneFromClient(x, y) {
 }
 
 function beginTouch(id, x, y) {
+	resumeSeCtx();
 	touches[id] = {
 		x: x,
 		y: y,
@@ -632,6 +765,10 @@ function judgeOpts() {
 }
 
 function unlockHitSE() {
+	resumeSeCtx();
+	loadSeBuffers(sePackId || "se1");
+	// HTMLAudio 仅作回退；有 Web Audio 缓冲后不再逐个 play 解锁（手机上会卡 BGM）
+	if (seBuffersPack && SE_BUFFER_KEYS.some((k) => seBuffers[k])) return;
 	try {
 		$(".se-tap, .se-segment, .se-flick, .se-skill, .se-spp, .se-hold").each(function () {
 			const a = this;
@@ -655,6 +792,7 @@ function unlockHitSE() {
 }
 
 function setHitSEVolume(v) {
+	setSeGainFromVolume(v);
 	const vol = Math.max(0, Math.min(1, (+v || 0) / 100));
 	try {
 		$(".se-tap, .se-segment, .se-flick, .se-skill, .se-spp, .se-hold").each(function () {
@@ -731,7 +869,15 @@ let judgmentSPTimeout = null;
 
 function playNoteSE(note) {
 	try {
-		unlockHitSE();
+		let key = "tap";
+		if (note.isSkill) key = "skill";
+		else if (note.type == 3) key = "spp";
+		else if (note.type == 2) key = "flick";
+		else if (note.type == 1) key = "segment";
+		if (playSeBuffer(key)) return;
+		// 手机上流畅优先：没有 Web Audio 缓冲时宁可不响，也不用 HTMLAudio 卡 BGM
+		if (document.body.classList.contains("live-perf") || preferPerfMode()) return;
+		// 回退：HTMLAudio（桌面旧环境）
 		let p = null;
 		if (note.isSkill) p = skillSE[skillSECursor = (skillSECursor + 1) % skillSELength];
 		else if (note.type == 3) p = sppSE[sppSECursor = (sppSECursor + 1) % sppSELength];
@@ -881,8 +1027,11 @@ function addScore(note, judgment, fs) {
 	const comboEl = document.getElementById("combo");
 	if (comboEl) {
 		comboEl.classList.remove("beat");
-		void comboEl.offsetWidth;
-		if (combo > 0) comboEl.classList.add("beat");
+		if (combo > 0) {
+			requestAnimationFrame(function () {
+				comboEl.classList.add("beat");
+			});
+		}
 	}
 
 	$("#judgment").removeClass("amazing perfect great good bad miss beat2").show();
@@ -1215,16 +1364,25 @@ function mainLoop(t1) {
 	}
 
 	if (playHoldSE) {
-		holdSEPlaying = true;
-		let p = holdSE[holdSECursor = (holdSECursor + 1) % holdSELength];
-		if (p.paused || p.ended) {
-			p.currentTime = 0;
-			const hp = p.play();
-			if (hp && hp.catch) hp.catch(function () {});
+		if (!holdSEPlaying) {
+			holdSEPlaying = true;
+			if (!startHoldSeWa()) {
+				if (document.body.classList.contains("live-perf") || preferPerfMode()) {
+					/* skip HTML hold SE on mobile */
+				} else {
+					let p = holdSE[holdSECursor = (holdSECursor + 1) % holdSELength];
+					if (p && (p.paused || p.ended)) {
+						p.currentTime = 0;
+						const hp = p.play();
+						if (hp && hp.catch) hp.catch(function () {});
+					}
+				}
+			}
 		}
 	}
 	else if (holdSEPlaying) {
 		holdSEPlaying = false;
+		stopHoldSeWa();
 		holdSE.each(function() {this.pause();});
 	}
 
@@ -1327,6 +1485,7 @@ function stopLoop(manual) {
 	}
 	holdSEPlaying = false;
 	holdPathFrame = 0;
+	stopHoldSeWa();
 	const vs = activeVideoSource();
 	try {
 		if (vs && vs.player && typeof vs.player.stopVideo === "function") vs.player.stopVideo();
@@ -1618,7 +1777,8 @@ $("#close_menu").on("click", function() {
 		liveResultShown = false;
 		hideLiveResult();
 		setComboVisible(false);
-		unlockHitSE();
+		resumeSeCtx();
+		loadSeBuffers(sePackId || (document.getElementById("se_pack") || {}).value || "se1");
 		setHitSEVolume(+$("#volume").val());
 		notePassed = 0;
 		skills = [];
@@ -1752,14 +1912,17 @@ $("#se_pack").on("change", function () {
 });
 
 $("#se_pack_preview").on("click", function () {
-	unlockHitSE();
-	const p = tapSE && tapSE[0];
-	if (!p) return;
-	try {
-		p.currentTime = 0;
-	} catch (e) {}
-	const play = p.play();
-	if (play && play.catch) play.catch(function () {});
+	resumeSeCtx();
+	loadSeBuffers(sePackId || "se1").then(function () {
+		if (playSeBuffer("tap")) return;
+		const p = tapSE && tapSE[0];
+		if (!p) return;
+		try {
+			p.currentTime = 0;
+		} catch (e) {}
+		const play = p.play();
+		if (play && play.catch) play.catch(function () {});
+	});
 });
 
 $("#volume").on("input", function() {
@@ -1769,7 +1932,8 @@ $("#volume").on("input", function() {
 });
 
 $(document).on("pointerdown keydown", function () {
-	unlockHitSE();
+	resumeSeCtx();
+	loadSeBuffers(sePackId || "se1");
 });
 
 $("#total_str").on("input", function() {
