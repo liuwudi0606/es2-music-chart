@@ -157,56 +157,81 @@ function showEnsembleGauge(ensValue) {
 }
 
 let touches = {};
-$("#touch_area").on("touchstart", function(e) {
-	if (!playMode) 
-		return;
-	e.preventDefault();
 
-	for (let touch of e.changedTouches) {
-		touches[touch.identifier] = {
-			x: touch.clientX,
-			y: touch.clientY,
-			_refX: touch.clientX,
-			_refY: touch.clientY,
-			oldLane: -1,
-			newLane: (Math.atan2((window.innerHeight / 2 - 40 * ruler) - touch.clientY, touch.clientX - window.innerWidth / 2) * 180 / Math.PI + 90) * (numLanes - 1) / 120,
-			flickX: 0,
-			flickY: 0,
-			flickXSize: 0,
-			flickYSize: 0,
-			phase: 0
-		};
-	}
-});
+function laneFromClient(x, y) {
+	return (Math.atan2((window.innerHeight / 2 - 40 * ruler) - y, x - window.innerWidth / 2) * 180 / Math.PI + 90) * (numLanes - 1) / 120;
+}
+
+function beginTouch(id, x, y) {
+	touches[id] = {
+		x: x,
+		y: y,
+		_refX: x,
+		_refY: y,
+		oldLane: -1,
+		newLane: laneFromClient(x, y),
+		flickX: 0,
+		flickY: 0,
+		flickXSize: 0,
+		flickYSize: 0,
+		phase: 0
+	};
+}
+
+function updateTouch(id, x, y, ended) {
+	if (!touches[id]) return;
+	let _oldFlickX = touches[id].flickX,
+		_oldFlickY = touches[id].flickY;
+	touches[id].oldLane = touches[id].newLane;
+	touches[id].newLane = laneFromClient(x, y);
+	touches[id].flickX = signWithThreshold(x - touches[id]._refX, 2 * ruler);
+	touches[id].flickY = signWithThreshold(y - touches[id]._refY, 2 * ruler);
+	touches[id].flickXSize = Math.abs(x - touches[id]._refX);
+	touches[id].flickYSize = Math.abs(y - touches[id]._refY);
+	touches[id].x = x;
+	touches[id].y = y;
+	if (_oldFlickX != touches[id].flickX && _oldFlickX != 0) touches[id]._refX = touches[id].x;
+	if (_oldFlickY != touches[id].flickY && _oldFlickY != 0) touches[id]._refY = touches[id].y;
+	if (touches[id].phase == 0 && ended)
+		touches[id].phase = 3;
+	else
+		touches[id].phase = 1 + (ended ? 1 : 0);
+}
 
 function signWithThreshold(value, threshold) {
 	if (Math.abs(value) < threshold) return 0;
 	return Math.sign(value);
 }
 
-$("#touch_area").on("touchmove touchend touchcancel", function(e) {
-	if (!playMode)
-		return;
-    e.preventDefault();
+// 触摸（手机）
+$("#touch_area").on("touchstart", function(e) {
+	if (!playMode) return;
+	e.preventDefault();
+	for (let touch of e.changedTouches)
+		beginTouch(touch.identifier, touch.clientX, touch.clientY);
+});
 
-	for (let touch of e.changedTouches) {
-		let _oldFlickX = touches[touch.identifier].flickX,
-		    _oldFlickY = touches[touch.identifier].flickY;
-		touches[touch.identifier].oldLane = touches[touch.identifier].newLane;
-		touches[touch.identifier].newLane = (Math.atan2((window.innerHeight / 2 - 40 * ruler) - touch.clientY, touch.clientX - window.innerWidth / 2) * 180 / Math.PI + 90) * (numLanes - 1) / 120,
-		touches[touch.identifier].flickX = signWithThreshold(touch.clientX - touches[touch.identifier]._refX, 2 * ruler); 
-		touches[touch.identifier].flickY = signWithThreshold(touch.clientY - touches[touch.identifier]._refY, 2 * ruler);
-		touches[touch.identifier].flickXSize = Math.abs(touch.clientX - touches[touch.identifier]._refX);
-		touches[touch.identifier].flickYSize = Math.abs(touch.clientY - touches[touch.identifier]._refY);
-		touches[touch.identifier].x = touch.clientX;
-		touches[touch.identifier].y = touch.clientY;
-		if (_oldFlickX != touches[touch.identifier].flickX && _oldFlickX != 0) touches[touch.identifier]._refX = touches[touch.identifier].x;
-		if (_oldFlickY != touches[touch.identifier].flickY && _oldFlickY != 0) touches[touch.identifier]._refY = touches[touch.identifier].y;
-		if (touches[touch.identifier].phase == 0 && e.type != "touchmove")
-			touches[touch.identifier].phase = 3;
-		else
-			touches[touch.identifier].phase = 1 + (e.type != "touchmove");
-	}
+$("#touch_area").on("touchmove touchend touchcancel", function(e) {
+	if (!playMode) return;
+	e.preventDefault();
+	const ended = e.type !== "touchmove";
+	for (let touch of e.changedTouches)
+		updateTouch(touch.identifier, touch.clientX, touch.clientY, ended);
+});
+
+// 鼠标 / 触控笔（电脑网页必须支持，否则会一直 MISS）
+$("#touch_area").on("mousedown", function(e) {
+	if (!playMode || e.button !== 0) return;
+	e.preventDefault();
+	beginTouch("mouse", e.clientX, e.clientY);
+});
+$(window).on("mousemove", function(e) {
+	if (!playMode || !touches.mouse) return;
+	updateTouch("mouse", e.clientX, e.clientY, false);
+});
+$(window).on("mouseup mouseleave", function(e) {
+	if (!touches.mouse) return;
+	updateTouch("mouse", e.clientX, e.clientY, true);
 });
 
 let bpmTimings = {}, notes = [], ensembleStart = -1, ensembleNote = -1, ensembleEnd = -1, tracks = {};
@@ -1220,5 +1245,8 @@ $("*[data-storable]").each(function() {
 		window.localStorage.setItem("lang", sel.value);
 	}
 })();
+
+if (/[?&]debug=1(?:&|$)/.test(location.search))
+	document.body.classList.add("show-debug");
 
 window.onresize();

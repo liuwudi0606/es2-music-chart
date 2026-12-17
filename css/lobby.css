@@ -637,8 +637,8 @@
 
 #btn_back_lobby {
   position: fixed;
-  left: 14px;
-  bottom: 14px;
+  left: 12px;
+  bottom: 12px;
   z-index: 10060;
   border: 0;
   border-radius: 999px;
@@ -652,6 +652,7 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(8px);
   display: none;
+  pointer-events: auto;
 }
 
 #btn_back_lobby:hover {
