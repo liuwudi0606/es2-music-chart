@@ -1,10 +1,66 @@
+/** HTMLMediaElement.currentTime 通常超前于扬声器实际发声；官服用 DSP 时钟，网页必须补偿 */
+function estimateAudioOutputLatencySec() {
+	if (typeof window.__audioOutputLatency === "number" && isFinite(window.__audioOutputLatency))
+		return Math.max(0, Math.min(0.2, window.__audioOutputLatency));
+	try {
+		const AC = window.AudioContext || window.webkitAudioContext;
+		if (!AC) return 0.04;
+		if (!estimateAudioOutputLatencySec._ctx) estimateAudioOutputLatencySec._ctx = new AC();
+		const ctx = estimateAudioOutputLatencySec._ctx;
+		const sum = (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+		if (sum >= 0.008) return Math.min(0.12, sum);
+	} catch (e) {}
+	return 0.04;
+}
+window.estimateAudioOutputLatencySec = estimateAudioOutputLatencySec;
+
 function _local(tag) {
 	let loading = false, wasPlaying = false, suppressAlert = false;
 	let loadedFile = "";
 	let playerDOM = document.getElementById(tag);
+	/** 软时钟：用 performance.now 在 currentTime 采样之间外推，减轻步进抖动 */
+	let anchorMedia = 0;
+	let anchorPerf = 0;
+	let anchorValid = false;
+
+	function reanchor() {
+		anchorMedia = playerDOM.currentTime || 0;
+		anchorPerf = performance.now() / 1000;
+		anchorValid = true;
+	}
+
+	function heardTime() {
+		const raw = playerDOM.currentTime || 0;
+		const perf = performance.now() / 1000;
+		let media = raw;
+		if (!playerDOM.paused && anchorValid) {
+			const extrapolated = anchorMedia + (perf - anchorPerf);
+			// 漂移过大则重新锚定
+			if (Math.abs(extrapolated - raw) > 0.08) reanchor();
+			else media = extrapolated;
+		} else {
+			media = raw;
+		}
+		const lat = estimateAudioOutputLatencySec();
+		return Math.max(0, media - lat);
+	}
+
+	playerDOM.addEventListener("playing", reanchor);
+	playerDOM.addEventListener("seeked", reanchor);
+	playerDOM.addEventListener("timeupdate", function () {
+		if (!playerDOM.paused) reanchor();
+	});
+
 	let player = {
 		getCurrentTime() {
+			return heardTime();
+		},
+		/** 未补偿的原始 playhead，调试用 */
+		getRawCurrentTime() {
 			return playerDOM.currentTime || 0;
+		},
+		getOutputLatency() {
+			return estimateAudioOutputLatencySec();
 		},
 		getDuration() {
 			const d = playerDOM.duration;
@@ -15,6 +71,7 @@ function _local(tag) {
 		},
 		stopVideo() {
 			wasPlaying = false;
+			anchorValid = false;
 			try {
 				playerDOM.pause();
 			} catch (e) {}
@@ -23,11 +80,13 @@ function _local(tag) {
 			try {
 				const t = Math.max(0, +time || 0);
 				playerDOM.currentTime = t;
+				reanchor();
 				// 部分浏览器 seek 异步，下一帧再钉一次减少起播偏移
 				requestAnimationFrame(function () {
 					try {
 						if (Math.abs((playerDOM.currentTime || 0) - t) > 0.05)
 							playerDOM.currentTime = t;
+						reanchor();
 					} catch (e2) {}
 				});
 			} catch (e) {}
@@ -36,6 +95,7 @@ function _local(tag) {
 			const p = playerDOM.play();
 			if (p && p.catch) p.catch(function () {});
 			wasPlaying = true;
+			reanchor();
 			if (typeof mainLoop === "function") mainLoop();
 		}
 	};

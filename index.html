@@ -461,7 +461,7 @@
 							<button type="button" id="offset_reset" class="ghost">重置为 0</button>
 						</div>
 						<div class="row">
-							<span style="opacity:.75;font-size:12px;line-height:1.45">不同设备扬声器/耳机延迟差很多，请用校准听拍点击测出来；测完仍可微调滑条（正值=谱面更早）。曲目另有 chartOffset 叠加。</span>
+							<span style="opacity:.75;font-size:12px;line-height:1.45">网页音频 <code>currentTime</code> 会超前于扬声器实际发声（官服用原生 DSP 时钟，所以手感更准）。本地 BGM 已自动扣设备输出延迟；仍偏再点校准或微调滑条（正值=谱面更早）。</span>
 						</div>
 					</div>
 					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
@@ -670,12 +670,12 @@
 	</body>
 	<script src="js/jquery.min.js"></script>
 	<script src="js/global.js?v=9"></script>
-	<script src="js/VideoSource.js?v=7"></script>
+	<script src="js/VideoSource.js?v=8"></script>
 	<script src="js/official_chart.js?v=4"></script>
 	<script src="js/official_judge.js?v=1"></script>
 	<script src="js/chart_editor.js?v=7"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=16" defer></script>
+	<script src="js/esm.js?v=17" defer></script>
 	<script src="js/lobby.js?v=16" defer></script>
 </html>

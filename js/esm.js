@@ -762,11 +762,24 @@ function mainLoop(t1) {
 
     let renderTime = performance.now() - t1;
     if (stopTime > nowTime - offset - songChartOffset) {
-        //asTimeout = requestAnimationFrame(mainLoop);
-        asTimeout = setTimeout(mainLoop, renderTime < 940 / 60 ? 1000 / 60 - renderTime : 1);
+        // rAF 跟显示刷新，比 setTimeout 更贴音频软时钟
+        asTimeout = requestAnimationFrame(mainLoop);
 
-        if (fps[0]) 
-            fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
+        if (fps[0]) {
+			let latMs = "";
+			try {
+				const vs = activeVideoSource();
+				if (vs && vs.player && typeof vs.player.getOutputLatency === "function")
+					latMs = `; outLat=${(vs.player.getOutputLatency() * 1000).toFixed(0)}ms`;
+			} catch (e) {}
+			fpsShow
+				.text(
+					(60000 / (t1 - fps[fpsCursor])).toFixed(2) +
+						` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}` +
+						latMs
+				)
+				.show();
+		}
         fps[fpsCursor] = t1;
 		fpsCursor = (fpsCursor + 1) % 50;
     }
@@ -804,7 +817,10 @@ function syncStopTimeWithMedia() {
 window.syncStopTimeWithMedia = syncStopTimeWithMedia;
 
 function stopLoop(manual) {
-	clearTimeout(asTimeout);
+	if (asTimeout != null) {
+		cancelAnimationFrame(asTimeout);
+		clearTimeout(asTimeout);
+	}
 	asTimeout = null;
 	const vs = activeVideoSource();
 	try {

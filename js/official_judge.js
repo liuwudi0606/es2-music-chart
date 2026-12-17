@@ -68,6 +68,7 @@
 		return TAP.bad;
 	}
 
+	/** audioSec 应为「听感时间」（已扣输出延迟的 getCurrentTime） */
 	function chartNow(audioSec, userOffset, songOffset) {
 		return (+audioSec || 0) + (+userOffset || 0) + (+songOffset || 0);
 	}
