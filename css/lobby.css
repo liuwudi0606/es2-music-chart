@@ -240,7 +240,11 @@
 .song-list-tip code {
   font-family: Consolas, "Courier New", monospace;
   font-size: 11px;
-  color: #d7e6ff;
+  color: #9ef0e8;
+  -webkit-text-fill-color: #9ef0e8;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 4px;
+  padding: 0 4px;
 }
 
 /* 详情：深色玻璃，内容撑开，不再大块留白 */
@@ -584,27 +588,40 @@
 }
 
 .guide-body p,
-.guide-body li {
+.guide-body li,
+.guide-body td,
+.guide-body th,
+.guide-body span {
   font-size: 14px;
-  color: #c5d4e6;
+  color: #d7e6ff;
+  -webkit-text-fill-color: #d7e6ff;
 }
 
 .guide-body code,
-.guide-body pre {
+.guide-body pre,
+.guide-body kbd {
   font-family: Consolas, "Courier New", monospace;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.45);
   border-radius: 8px;
+  color: #9ef0e8;
+  -webkit-text-fill-color: #9ef0e8;
 }
 
-.guide-body code {
+.guide-body code,
+.guide-body kbd {
   padding: 1px 6px;
   font-size: 13px;
+  border: 1px solid rgba(158, 240, 232, 0.22);
 }
 
 .guide-body pre {
   padding: 12px 14px;
   overflow: auto;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e8f0fa;
+  -webkit-text-fill-color: #e8f0fa;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .guide-body table {
@@ -612,6 +629,7 @@
   border-collapse: collapse;
   font-size: 13px;
   margin: 10px 0 16px;
+  color: #d7e6ff;
 }
 
 .guide-body th,
@@ -619,11 +637,21 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   padding: 8px 10px;
   text-align: left;
+  color: #d7e6ff;
+  -webkit-text-fill-color: #d7e6ff;
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .guide-body th {
   background: rgba(63, 208, 201, 0.12);
   color: #fff;
+  -webkit-text-fill-color: #fff;
+  font-size: 13px;
+}
+
+.guide-body td code {
+  color: #9ef0e8;
+  -webkit-text-fill-color: #9ef0e8;
 }
 
 .guide-body .tip {
@@ -632,7 +660,14 @@
   background: rgba(255, 179, 71, 0.1);
   border: 1px solid rgba(255, 179, 71, 0.28);
   color: #ffe0a8;
+  -webkit-text-fill-color: #ffe0a8;
   font-size: 13px;
+}
+
+.guide-body .tip code {
+  color: #ffe6a8;
+  -webkit-text-fill-color: #ffe6a8;
+  background: rgba(0, 0, 0, 0.28);
 }
 
 #btn_back_lobby {

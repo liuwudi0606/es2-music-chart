@@ -28,6 +28,7 @@ html, body, #board, #touch_area {
 
 body {
 	background: #000;
+	color: #eef6ff;
 	position: relative;
 }
 
@@ -768,6 +769,29 @@ body.has-video-bg #live_bg .live-bg-ring {
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	border-radius: 10px;
 	color: #cfe0f5;
+	-webkit-text-fill-color: #cfe0f5;
+}
+
+#menu .menu-theme .row,
+#menu .menu-theme .row-group,
+#menu .menu-theme label,
+#menu .menu-theme span {
+	color: #eef6ff;
+	-webkit-text-fill-color: #eef6ff;
+}
+
+#menu .menu-theme select option {
+	color: #eef6ff;
+	background: #151f2c;
+}
+
+#menu .menu-theme code,
+#menu .menu-theme kbd {
+	color: #9ef0e8;
+	-webkit-text-fill-color: #9ef0e8;
+	background: rgba(0, 0, 0, 0.35);
+	border-radius: 6px;
+	padding: 0 5px;
 }
 
 .header {
@@ -902,6 +926,8 @@ button {
 	width: calc(100% - 2em - 20px);
 	height: 12em;
 	background: #fff;
+	color: #111;
+	-webkit-text-fill-color: #111;
 	border: 1px solid #ccc;
 	font-family: monospace;
 	overflow-y: auto;
