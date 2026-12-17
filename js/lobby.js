@@ -96,7 +96,16 @@
 			`<div class="stat"><span class="k">难度</span><span class="v">${selectedDiff ? selectedDiff.diff : "-"}</span></div>` +
 			`<div class="stat"><span class="k">键数 / 音符</span><span class="v" id="detail_notes">读取中…</span></div>` +
 			`<div class="stat"><span class="k">音源</span><span class="v">${sourceLabel(selectedSong)}</span></div>` +
-			`<div class="stat"><span class="k">曲目偏移</span><span class="v">${selectedSong.chartOffset != null ? selectedSong.chartOffset + "s" : "0s"}</span></div>` +
+			`</div>` +
+			`<div class="detail-offset">` +
+			`<label class="k" for="detail_chart_offset">曲目偏移（秒）</label>` +
+			`<div class="detail-offset-row">` +
+			`<button type="button" id="btn_offset_minus" class="ghost" title="-10ms">−</button>` +
+			`<input type="number" id="detail_chart_offset" step="0.01" min="-3" max="3" value="${effectiveChartOffset(selectedSong)}">` +
+			`<button type="button" id="btn_offset_plus" class="ghost" title="+10ms">+</button>` +
+			`<button type="button" id="btn_offset_reset_song" class="ghost">恢复默认</button>` +
+			`</div>` +
+			`<p class="detail-offset-hint">正值=谱面更早；仅保存在本机，不写回 library.json（默认 ${libraryChartOffset(selectedSong)}s）</p>` +
 			`</div>` +
 			`<p class="detail-path">${chartPath || "（未指定谱面）"}</p>` +
 			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：可先「播放设置」→ 选难度 → 确定 → 设置里调速度/延迟 → 关闭并播放。</p>` +
@@ -116,6 +125,50 @@
 				renderDetail();
 			};
 		});
+		const offsetInput = $("#detail_chart_offset");
+		const commitOffset = () => {
+			if (!offsetInput || !selectedSong) return;
+			const v = saveChartOffset(selectedSong, offsetInput.value);
+			offsetInput.value = String(v);
+		};
+		if (offsetInput) {
+			offsetInput.onchange = commitOffset;
+			offsetInput.onkeydown = (e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					commitOffset();
+					offsetInput.blur();
+				}
+			};
+		}
+		const minus = $("#btn_offset_minus");
+		const plus = $("#btn_offset_plus");
+		if (minus) {
+			minus.onclick = () => {
+				if (!offsetInput) return;
+				offsetInput.value = String(Math.round((+offsetInput.value - 0.01) * 1000) / 1000);
+				commitOffset();
+			};
+		}
+		if (plus) {
+			plus.onclick = () => {
+				if (!offsetInput) return;
+				offsetInput.value = String(Math.round((+offsetInput.value + 0.01) * 1000) / 1000);
+				commitOffset();
+			};
+		}
+		const resetSong = $("#btn_offset_reset_song");
+		if (resetSong) {
+			resetSong.onclick = () => {
+				if (!selectedSong) return;
+				try {
+					window.localStorage.removeItem(songOffsetStorageKey(selectedSong));
+				} catch (e) {}
+				delete selectedSong._chartOffsetLocal;
+				if (offsetInput) offsetInput.value = String(libraryChartOffset(selectedSong));
+				applySongOffset(selectedSong);
+			};
+		}
 		$("#btn_confirm_play").onclick = startPlayFlow;
 		$("#btn_edit_chart").onclick = openEditorForSelected;
 		fillChartStats(chartPath);
@@ -190,8 +243,37 @@
 		};
 	}
 
+	function songOffsetStorageKey(song) {
+		return "chartOffset:" + ((song && song.id) || "unknown");
+	}
+
+	function libraryChartOffset(song) {
+		return song && song.chartOffset != null ? +song.chartOffset : 0;
+	}
+
+	/** 本机覆盖优先，否则用 library.json */
+	function effectiveChartOffset(song) {
+		if (!song) return 0;
+		try {
+			const raw = window.localStorage.getItem(songOffsetStorageKey(song));
+			if (raw != null && raw !== "" && isFinite(+raw)) return +raw;
+		} catch (e) {}
+		return libraryChartOffset(song);
+	}
+
+	function saveChartOffset(song, sec) {
+		if (!song) return;
+		const v = Math.max(-3, Math.min(3, +sec || 0));
+		try {
+			window.localStorage.setItem(songOffsetStorageKey(song), String(v));
+		} catch (e) {}
+		song._chartOffsetLocal = v;
+		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(v);
+		return v;
+	}
+
 	function applySongOffset(song) {
-		const base = song && song.chartOffset != null ? +song.chartOffset : 0;
+		const base = effectiveChartOffset(song);
 		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(base);
 	}
 
@@ -343,6 +425,8 @@
 		hide($("#guide_panel"));
 		hide($("#editor_panel"));
 		hide($("#loading_screen"));
+		const endModal = $("#live_chart_end_modal");
+		if (endModal) endModal.classList.add("hidden");
 		show($("#lobby"));
 		document.body.classList.add("lobby-open");
 		const closeBtn = document.getElementById("close_menu");
@@ -399,6 +483,20 @@
 		$("#btn_back_lobby").onclick = returnToLobby;
 		$("#btn_menu_back").onclick = returnToLobby;
 		$("#btn_loading_back").onclick = returnToLobby;
+		const endModal = $("#live_chart_end_modal");
+		const endListen = $("#live_chart_end_listen");
+		const endLobby = $("#live_chart_end_lobby");
+		if (endListen) {
+			endListen.onclick = function () {
+				if (endModal) endModal.classList.add("hidden");
+			};
+		}
+		if (endLobby) {
+			endLobby.onclick = function () {
+				if (endModal) endModal.classList.add("hidden");
+				returnToLobby();
+			};
+		}
 	}
 
 	document.addEventListener("DOMContentLoaded", function () {

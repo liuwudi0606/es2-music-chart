@@ -2,7 +2,7 @@
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
 		<link rel="stylesheet" href="css/main.css?v=16">
-		<link rel="stylesheet" href="css/lobby.css?v=15">
+		<link rel="stylesheet" href="css/lobby.css?v=17">
 		<link rel="stylesheet" href="css/chart_editor.css?v=5">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width" />
@@ -174,6 +174,15 @@
 			</div>
 		</div>
 		<button type="button" id="btn_back_lobby" title="返回选歌">← 返回选歌</button>
+		<div id="live_chart_end_modal" class="live-chart-end-modal hidden" role="dialog" aria-modal="true">
+			<div class="live-chart-end-card">
+				<p id="live_chart_end_msg">本难度谱面已结束，歌曲仍在播放。</p>
+				<div class="live-chart-end-actions">
+					<button type="button" id="live_chart_end_listen">继续听完</button>
+					<button type="button" id="live_chart_end_lobby" class="ghost">返回选歌</button>
+				</div>
+			</div>
+		</div>
 		<template id="judgment_mark">
 			<img class="mark lane-pad" src="assets/official_notes/notes_a_tap.png" alt="" draggable="false">
 		</template>
@@ -461,7 +470,7 @@
 							<button type="button" id="offset_reset" class="ghost">重置为 0</button>
 						</div>
 						<div class="row">
-							<span style="opacity:.75;font-size:12px;line-height:1.45">网页音频 <code>currentTime</code> 会超前于扬声器实际发声（官服用原生 DSP 时钟，所以手感更准）。本地 BGM 已自动扣设备输出延迟；仍偏再点校准或微调滑条（正值=谱面更早）。</span>
+							<span style="opacity:.75;font-size:12px;line-height:1.45">不同设备扬声器/耳机延迟差很多，请用校准听拍点击测出来；测完仍可微调滑条（正值=谱面更早）。曲目另有 chartOffset 叠加。</span>
 						</div>
 					</div>
 					<div class="subtitle" data-translate="NOTE_SIZE">音符大小</div>
@@ -670,12 +679,12 @@
 	</body>
 	<script src="js/jquery.min.js"></script>
 	<script src="js/global.js?v=9"></script>
-	<script src="js/VideoSource.js?v=8"></script>
+	<script src="js/VideoSource.js?v=9"></script>
 	<script src="js/official_chart.js?v=4"></script>
 	<script src="js/official_judge.js?v=1"></script>
 	<script src="js/chart_editor.js?v=7"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=17" defer></script>
-	<script src="js/lobby.js?v=16" defer></script>
+	<script src="js/esm.js?v=19" defer></script>
+	<script src="js/lobby.js?v=18" defer></script>
 </html>

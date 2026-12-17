@@ -291,6 +291,9 @@ function tryInstantTapJudge(touchId) {
 	if (consumed) touch._instantJudged = true;
 }
 let stopTime = 0;
+/** 谱面自身结束时刻（未按 BGM 拉长前）；Easy 等短谱会早于歌曲 */
+let chartStopTime = 0;
+let chartEndNotified = false;
 let fps = Array(50).fill(0), fpsCursor = 0;
 let comboSP1 = 0, comboSP2 = 0, comboSP1Lv = 0, comboSP2Lv = 0, perfectSP = 0;
 let hasEnsembleNote = false;
@@ -516,9 +519,34 @@ function multiplier(x) {
 	return Math.max(0.0001, Math.min(100, 3 ** (x * hiSpeed * currentScrollSpeed / 5)));
 }
 
+function maybeNotifyChartEndedEarly(nowTime) {
+	if (chartEndNotified || !playMode) return;
+	if (!(chartStopTime > 0) || nowTime < chartStopTime) return;
+	let dur = 0;
+	try {
+		const vs = activeVideoSource();
+		if (vs && vs.player && typeof vs.player.getDuration === "function")
+			dur = +vs.player.getDuration() || 0;
+	} catch (e) {}
+	if (!(dur > chartStopTime + 3)) return;
+	chartEndNotified = true;
+	const modal = document.getElementById("live_chart_end_modal");
+	const msg = document.getElementById("live_chart_end_msg");
+	if (msg) {
+		msg.textContent =
+			"本难度谱面已结束（约 " +
+			Math.round(chartStopTime) +
+			" 秒），歌曲仍有约 " +
+			Math.round(Math.max(0, dur - chartStopTime)) +
+			" 秒。可继续听完，或返回选歌。";
+	}
+	if (modal) modal.classList.remove("hidden");
+}
+
 function mainLoop(t1) {	
 	t1 ||= performance.now();
 	let nowTime = chartNowTime();
+	maybeNotifyChartEndedEarly(nowTime);
 
 	let trackTime = {};
 	for (let trackID in tracks) {
@@ -762,24 +790,11 @@ function mainLoop(t1) {
 
     let renderTime = performance.now() - t1;
     if (stopTime > nowTime - offset - songChartOffset) {
-        // rAF 跟显示刷新，比 setTimeout 更贴音频软时钟
-        asTimeout = requestAnimationFrame(mainLoop);
+        //asTimeout = requestAnimationFrame(mainLoop);
+        asTimeout = setTimeout(mainLoop, renderTime < 940 / 60 ? 1000 / 60 - renderTime : 1);
 
-        if (fps[0]) {
-			let latMs = "";
-			try {
-				const vs = activeVideoSource();
-				if (vs && vs.player && typeof vs.player.getOutputLatency === "function")
-					latMs = `; outLat=${(vs.player.getOutputLatency() * 1000).toFixed(0)}ms`;
-			} catch (e) {}
-			fpsShow
-				.text(
-					(60000 / (t1 - fps[fpsCursor])).toFixed(2) +
-						` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}` +
-						latMs
-				)
-				.show();
-		}
+        if (fps[0]) 
+            fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
         fps[fpsCursor] = t1;
 		fpsCursor = (fpsCursor + 1) % 50;
     }
@@ -817,10 +832,7 @@ function syncStopTimeWithMedia() {
 window.syncStopTimeWithMedia = syncStopTimeWithMedia;
 
 function stopLoop(manual) {
-	if (asTimeout != null) {
-		cancelAnimationFrame(asTimeout);
-		clearTimeout(asTimeout);
-	}
+	clearTimeout(asTimeout);
 	asTimeout = null;
 	const vs = activeVideoSource();
 	try {
@@ -839,6 +851,12 @@ function applyPlayerState(state) {
 	notes = state.notes;
 	tracks = state.tracks || { "0": [] };
 	stopTime = state.stopTime;
+	chartStopTime = state.stopTime;
+	chartEndNotified = false;
+	try {
+		const modal = document.getElementById("live_chart_end_modal");
+		if (modal) modal.classList.add("hidden");
+	} catch (e) {}
 	ensembleStart = state.ensembleStart;
 	ensembleNote = state.ensembleNote;
 	ensembleEnd = state.ensembleEnd;
@@ -1147,6 +1165,10 @@ $("#close_menu").on("click", function() {
 })
 
 $("#menu_btn").on("click", function() {
+	try {
+		const modal = document.getElementById("live_chart_end_modal");
+		if (modal) modal.classList.add("hidden");
+	} catch (e) {}
 	$("#menu").show();
 	stopLoop(true);
 	$("#combo").hide();
