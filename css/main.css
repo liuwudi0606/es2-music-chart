@@ -1089,6 +1089,19 @@ button {
 .hide-ui {
 	opacity: 0;
 	animation: hide 0.3s ease 1;
+	pointer-events: none;
+}
+
+/* 特殊演出成功：保留判定线/音符可见，仅 HUD 可藏 */
+body.ensemble-playing #line,
+body.ensemble-playing #judgment_line,
+body.ensemble-playing #note_container,
+body.ensemble-playing #hold_segments,
+body.ensemble-playing #simul_guide,
+body.ensemble-playing #touch_area {
+	opacity: 1 !important;
+	visibility: visible !important;
+	pointer-events: auto;
 }
 
 #chart {

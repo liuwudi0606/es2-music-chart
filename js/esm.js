@@ -1197,16 +1197,20 @@ function startEnsembleTime() {
 }
 
 function startEnsembleSuccess() {
-	if (ensemble >= 1)
-		$(".ui, #menu_btn").addClass("hide-ui");
-	else 
+	if (ensemble >= 1) {
+		// 只藏 HUD，不藏判定线/音符；否则演出结束后键会「突然出现」没有接近缓冲
+		$("#score, #voltage, #combo, #ens_marker, #menu_btn").addClass("hide-ui");
+		document.body.classList.add("ensemble-playing");
+	} else {
 		endEnsembleTime(false);
+	}
 }
 
 function endEnsembleTime(resetEnsemble) {
 	$("#ens_marker").removeClass("ensemble-time");
 	$("#ensemble_sp, #ens_gauge").hide();
-	$(".ui, #menu_btn").removeClass("hide-ui");
+	$("#score, #voltage, #combo, #ens_marker, #menu_btn, .ui").removeClass("hide-ui");
+	document.body.classList.remove("ensemble-playing");
 	$(".lane-pad").removeClass("ensemble-glow");
 	setJudgmentArc(false);
 	applyJudgeLinePads(false);
@@ -1289,6 +1293,14 @@ function mainLoop(t1) {
 		startEnsembleTime();
 	else if (ensemble >= 0 && ensembleEnd > 0 && ensembleEnd <= nowTime)
 		endEnsembleTime(true);
+	// 成功演出：在结束前按 hiSpeed 提前恢复 HUD，给下一颗键留可见接近段
+	if (
+		document.body.classList.contains("ensemble-playing") &&
+		ensembleEnd > 0 &&
+		nowTime >= ensembleEnd - Math.max(1.2, 4 / Math.max(0.5, hiSpeed))
+	) {
+		$("#score, #voltage, #combo, #menu_btn").removeClass("hide-ui");
+	}
 
 	for (let headCursor = 0; headCursor < notes.length; headCursor++) {
 		if (notes[headCursor].headScrollTime - 5 / hiSpeed <= trackTime[notes[headCursor].group]
@@ -1377,7 +1389,9 @@ function mainLoop(t1) {
 		
 		if (!note.processed) {
 			let tempSimul = note.simul ? note.simul.filter(x => !x.processed).map(x => x.pos) : [];
+			if (!tempSimul.length) tempSimul = [note.pos];
 			let m = multiplier(trackTime[note.group] - note.scrollTime);
+			if (!(m > 0) || !isFinite(m)) m = 0.0001;
 			let angle = (270 + 120 * note.pos / (numLanes - 1)) * Math.PI / 180;
 			let radius = 9.5 + 70.5 * (m - 1/3) * 1.5,
 				radius2 = radius * 10,
