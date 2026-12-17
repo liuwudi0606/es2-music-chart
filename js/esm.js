@@ -276,6 +276,22 @@ function bankerRound(v) {
 }
 
 let judgmentSPTimeout = null;
+
+function playNoteSE(note) {
+	try {
+		let p = null;
+		if (note.type == 3) p = sppSE[sppSECursor = (sppSECursor + 1) % sppSELength];
+		else if (note.type == 2) p = flickSE[flickSECursor = (flickSECursor + 1) % flickSELength];
+		else if (note.type == 1) p = segmentSE[segmentSECursor = (segmentSECursor + 1) % segmentSELength];
+		else if (note.isSkill) p = skillSE[skillSECursor = (skillSECursor + 1) % skillSELength];
+		else p = tapSE[tapSECursor = (tapSECursor + 1) % tapSELength];
+		if (!p) return;
+		p.currentTime = 0;
+		const play = p.play();
+		if (play && play.catch) play.catch(function () {});
+	} catch (e) {}
+}
+
 function addScore(note, judgment, fs) {
 	note.processed = true;
 	note.noteElement.remove();
@@ -353,8 +369,10 @@ function addScore(note, judgment, fs) {
 	else if (note.type == 3)
 		endEnsembleTime(false);
 
-	if (judgment > 0)
+	if (judgment > 0) {
 		popTapEffect(note.pos, numLanes, note.type + note.isHoldHead);
+		playNoteSE(note);
+	}
 
 	vol = vol > 1 ? 1 : vol < 0 ? 0 : vol;
 
@@ -474,8 +492,7 @@ function mainLoop(t1) {
 		}
 	}
 
-	let playTapSE = false, playHoldSE = false, playSegmentSE = false, 
-	    playSPPSE = false, playFlickSE = false, playSkillSE = false;
+	let playHoldSE = false;
 	
 	let hasSkill = false;
 	for (let skill of skills) {
@@ -511,24 +528,31 @@ function mainLoop(t1) {
 					continue;
 
 				let timeDiff = nowTime - note.time;
-				let isOnLaneNormal = Math.abs(note.pos - touch.newLane) < 0.99, 
-					isOnLaneFlick = Math.abs(note.pos - touch.newLane) < 0.99;
+				let isOnLaneNormal = Math.abs(note.pos - touch.newLane) < 1.05,
+					isOnLaneFlick = Math.abs(note.pos - touch.newLane) < 1.05;
 				if (touch.phase == 0 || touch.phase == 3) {
 					if (isOnLaneNormal) {
 						if (note.type == 0 || note.type == 3) {
 							if (hasFlickOrTap)
 								continue;
 
-							if (timeDiff >= -0.05 && timeDiff <= 0.05) 
+							let scored = false;
+							if (timeDiff >= -0.05 && timeDiff <= 0.05) {
 								addScore(note, 4);
-							else if (timeDiff >= -0.085 && timeDiff <= 0.085) 
+								scored = true;
+							} else if (timeDiff >= -0.085 && timeDiff <= 0.085) {
 								addScore(note, 3, timeDiff > 0 ? "SLOW" : "FAST");
-							else if (timeDiff >= -0.12 && timeDiff <= 0.12) 
+								scored = true;
+							} else if (timeDiff >= -0.12 && timeDiff <= 0.12) {
 								addScore(note, 2, timeDiff > 0 ? "SLOW" : "FAST");
-							else if (timeDiff >= -0.17 && timeDiff <= 0.17)
+								scored = true;
+							} else if (timeDiff >= -0.17 && timeDiff <= 0.17) {
 								addScore(note, 1, timeDiff > 0 ? "SLOW" : "FAST");
+								scored = true;
+							}
+							// 仅在窗口内才占用本次点击，避免偏早/偏晚点到邻轨音符却吞掉判定
+							if (scored || Math.abs(timeDiff) <= 0.17) hasFlickOrTap = true;
 						}
-						hasFlickOrTap = true;
 					}
 				}
 				else {
@@ -693,56 +717,35 @@ function mainLoop(t1) {
 				playHoldSE = true;
 			if (!playMode && note.time <= nowTime) {
 				addScore(note, isChallenge + 4);
-				if (note.type == 3)
-					playSPPSE = true;
-				else if (note.type == 2)
-					playFlickSE = true;
-				else if (note.type == 1)
-					playSegmentSE = true;
-				else if (note.type == 0) {
-					if (note.isSkill)
-						playSkillSE = true;
-					else
-						playTapSE = true;
-				}
 			}
 			else if (note.time + 0.17 <= nowTime) 
 				addScore(note, 0, "SLOW");
 		}
 	}
-//	while (tailCursor < headCursor && notes[tailCursor + 1].processed)
-//		tailCursor++;
+	// 手动玩：按住长条时播 hold 循环音
+	if (playMode) {
+		for (let x in touches) {
+			const touch = touches[x];
+			if (!touch || touch.phase >= 2) continue;
+			for (let i = 0; i < notes.length; i++) {
+				const note = notes[i];
+				if (note.processed) continue;
+				if (note.headTime >= note.time) continue;
+				if (Math.abs(note.pos - touch.newLane) < 1.05 && note.headTime <= nowTime && note.time > nowTime) {
+					playHoldSE = true;
+					break;
+				}
+			}
+			if (playHoldSE) break;
+		}
+	}
 
-	if (playTapSE) {
-		let p = tapSE[tapSECursor = (tapSECursor + 1) % tapSELength];
-		p.currentTime = 0;
-		p.play();
-	}
-	if (playFlickSE) {
-		let p = flickSE[flickSECursor = (flickSECursor + 1) % flickSELength];
-		p.currentTime = 0;
-		p.play();
-	}
-	if (playSkillSE) {
-		let p = skillSE[skillSECursor = (skillSECursor + 1) % skillSELength];
-		p.currentTime = 0;
-		p.play();
-	}
-	if (playSegmentSE) {
-		let p = segmentSE[segmentSECursor = (segmentSECursor + 1) % segmentSELength];
-		p.currentTime = 0;
-		p.play();
-	}
-	if (playSPPSE) {
-		let p = sppSE[sppSECursor = (sppSECursor + 1) % sppSELength];
-		p.currentTime = 0;
-		p.play();
-	}
 	if (playHoldSE) {
 		let p = holdSE[holdSECursor = (holdSECursor + 1) % holdSELength];
 		if (p.paused || p.ended) {
 			p.currentTime = 0;
-			p.play();
+			const hp = p.play();
+			if (hp && hp.catch) hp.catch(function () {});
 		}
 	}
 	else 
@@ -1013,6 +1016,11 @@ function readChart() {
 }
 
 $("#close_menu").on("click", function() {
+	// 进 Live / 关设置前先停掉延迟校准，避免节拍音串进对局
+	try {
+		if (window.OffsetCalibrate && typeof window.OffsetCalibrate.close === "function")
+			window.OffsetCalibrate.close();
+	} catch (e0) {}
 	// 大厅里提前调设置：只保存并返回，不开始 Live
 	if (window.__lobbySettingsOnly) {
 		window.__lobbySettingsOnly = false;

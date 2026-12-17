@@ -673,8 +673,9 @@
 #btn_back_lobby {
   position: fixed;
   left: 12px;
-  bottom: 12px;
-  /* 低于 #menu(10040)，播放设置打开时不挡菜单文案 */
+  top: 12px;
+  bottom: auto;
+  /* 低于 #menu(10040)，播放设置打开时不挡菜单文案；顶栏不挡底部 FPS */
   z-index: 10030;
   border: 0;
   border-radius: 999px;

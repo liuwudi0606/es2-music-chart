@@ -184,6 +184,10 @@
 
 	async function startPlayFlow() {
 		if (!selectedSong || !selectedDiff) return;
+		try {
+			if (window.OffsetCalibrate && typeof window.OffsetCalibrate.close === "function")
+				window.OffsetCalibrate.close();
+		} catch (e) {}
 		const loading = $("#loading_screen");
 		$("#loading_jacket").src = selectedSong.jacket;
 		$("#loading_title").textContent = selectedSong.title;

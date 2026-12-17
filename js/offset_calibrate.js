@@ -2,6 +2,8 @@
  * 打击延迟校准（对齐 ESM 谱面编辑器流程）：
  * 可调 BPM、预备拍、圆点进度、中位偏差 → 写入 #offset。
  * 引擎：nowTime = audio + offset；听感偏晚时写入负 offset。
+ *
+ * 注意：节拍用「到点再响」而不是一次性 schedule，避免关窗后 Live 里仍弹出鼓点。
  */
 (function (global) {
 	const LEAD = 3;
@@ -15,6 +17,10 @@
 	let taps = [];
 	let raf = 0;
 	let endTimer = 0;
+	let runId = 0;
+	let nextBeepIdx = 0;
+	let period = 0.5;
+	let t0 = 0;
 
 	const ui = {};
 
@@ -43,19 +49,22 @@
 		return ctx;
 	}
 
-	function beep(when) {
-		const ac = getCtx();
-		const osc = ac.createOscillator();
-		const g = ac.createGain();
-		osc.type = "square";
-		osc.frequency.value = 880;
-		g.gain.setValueAtTime(0.0001, when);
-		g.gain.exponentialRampToValueAtTime(0.22, when + 0.005);
-		g.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
-		osc.connect(g);
-		g.connect(ac.destination);
-		osc.start(when);
-		osc.stop(when + 0.07);
+	function beepNow() {
+		try {
+			const ac = getCtx();
+			const when = ac.currentTime;
+			const osc = ac.createOscillator();
+			const g = ac.createGain();
+			osc.type = "square";
+			osc.frequency.value = 880;
+			g.gain.setValueAtTime(0.0001, when);
+			g.gain.exponentialRampToValueAtTime(0.22, when + 0.005);
+			g.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
+			osc.connect(g);
+			g.connect(ac.destination);
+			osc.start(when);
+			osc.stop(when + 0.07);
+		} catch (e) {}
 	}
 
 	function median(a) {
@@ -76,10 +85,12 @@
 
 	function stop() {
 		running = false;
+		runId++;
 		if (raf) cancelAnimationFrame(raf);
 		raf = 0;
 		if (endTimer) clearTimeout(endTimer);
 		endTimer = 0;
+		nextBeepIdx = 0;
 		if (ui.tap) ui.tap.classList.remove("hot", "flash");
 		if (ui.start) {
 			ui.start.disabled = false;
@@ -89,6 +100,7 @@
 
 	function openModal() {
 		ensureUi();
+		stop();
 		open = true;
 		if (ui.modal) ui.modal.classList.remove("hidden");
 		if (ui.result) ui.result.textContent = "";
@@ -101,7 +113,6 @@
 			ui.hint.textContent = "点开始后听节拍；预备拍过后，跟着响声敲空格或点下方区域。";
 		taps = [];
 		paintDots();
-		stop();
 	}
 
 	function closeModal() {
@@ -120,15 +131,15 @@
 			return;
 		}
 		stop();
+		const myRun = runId;
 		const bpm = Math.max(40, Math.min(240, +(ui.bpm && ui.bpm.value) || 120));
-		const period = 60 / bpm;
-		const t0 = getCtx().currentTime + 0.8;
+		period = 60 / bpm;
+		t0 = getCtx().currentTime + 0.35;
 		taps = [];
 		expected = [];
+		nextBeepIdx = 0;
 		for (let i = 0; i < LEAD + TOTAL; i++) {
-			const when = t0 + i * period;
-			expected.push({ when, scored: i >= LEAD, idx: i - LEAD });
-			beep(when);
+			expected.push({ when: t0 + i * period, scored: i >= LEAD, idx: i - LEAD, beeped: false });
 		}
 		running = true;
 		paintDots();
@@ -138,8 +149,15 @@
 			ui.start.textContent = "校准中…";
 		}
 		const loop = () => {
-			if (!running) return;
+			if (!running || myRun !== runId || !open) return;
 			const now = getCtx().currentTime;
+			while (nextBeepIdx < expected.length && now >= expected[nextBeepIdx].when - 0.002) {
+				if (!expected[nextBeepIdx].beeped) {
+					expected[nextBeepIdx].beeped = true;
+					beepNow();
+				}
+				nextBeepIdx++;
+			}
 			const first = expected[LEAD];
 			if (ui.phase) {
 				ui.phase.textContent =
@@ -154,7 +172,7 @@
 		};
 		raf = requestAnimationFrame(loop);
 		endTimer = setTimeout(() => {
-			if (!running) return;
+			if (!running || myRun !== runId) return;
 			if (taps.length < 4) {
 				if (ui.result) ui.result.textContent = "敲击次数不足（" + taps.length + "/" + TOTAL + "），请重试";
 				stop();
@@ -163,7 +181,7 @@
 	}
 
 	function tapNow() {
-		if (!running) return;
+		if (!running || !open) return;
 		const now = getCtx().currentTime;
 		let best = null;
 		let bd = 1e9;
@@ -195,7 +213,6 @@
 		if (ui.result)
 			ui.result.textContent =
 				"测得偏差 " + (med > 0 ? "+" : "") + med + " ms（" + ds.length + " 次，波动 " + spread + " ms）";
-		// 听感偏晚(正 delta) → 谱面延迟用负值补偿
 		const applyMs = Math.max(-3000, Math.min(3000, -med));
 		if (ui.apply) {
 			ui.apply.disabled = false;
@@ -258,5 +275,5 @@
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
 	else bind();
 
-	global.OffsetCalibrate = { open: openModal, close: closeModal };
+	global.OffsetCalibrate = { open: openModal, close: closeModal, stop: stop };
 })(window);

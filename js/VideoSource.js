@@ -52,10 +52,10 @@ function _local(tag) {
 		loading = false;
 		suppressAlert = false;
 	};
-	playerDOM.onended = playerDOM.onpause = function () {
-		if (playerDOM.paused && !playerDOM.ended) return;
+	playerDOM.onended = function () {
 		stopLoop(false);
 	};
+	// 不在 onpause 停主循环：校准 AudioContext / 浏览器卡顿都可能误触发 pause，导致「突然没音乐」
 
 	return {
 		get player() {

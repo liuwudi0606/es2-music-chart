@@ -938,7 +938,7 @@ button {
 	bottom: 3.2em;
 	left: 0.6em;
 	right: auto;
-	max-width: min(70vw, 420px);
+	max-width: min(70vw, 520px);
 	color: rgba(220, 235, 255, 0.75);
 	background: rgba(0, 30, 60, 0.45);
 	padding: 0.25em 0.45em;
