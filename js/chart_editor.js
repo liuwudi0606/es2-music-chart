@@ -732,13 +732,33 @@
 		phFollow = y >= w.scrollTop && y <= w.scrollTop + w.clientHeight;
 	}
 
+	function audioNearEnd() {
+		if (!els.bgmAudio) return false;
+		if (els.bgmAudio.ended) return true;
+		const dur = els.bgmAudio.duration;
+		if (!Number.isFinite(dur) || dur <= 0) return false;
+		return els.bgmAudio.currentTime >= dur - 0.08;
+	}
+
 	function setAudioToChartMs(ms) {
 		if (!els.bgmAudio) return;
 		let sec = (Math.max(0, ms) + audioOffsetMs) / 1000;
 		const dur = els.bgmAudio.duration;
-		if (Number.isFinite(dur) && dur > 0) sec = Math.min(sec, Math.max(0, dur - 0.01));
+		if (Number.isFinite(dur) && dur > 0) sec = Math.min(sec, Math.max(0, dur - 0.05));
+		sec = Math.max(0, sec);
 		try {
-			els.bgmAudio.currentTime = Math.max(0, sec);
+			// ended 后直接改 currentTime 在部分浏览器无效，先 pause 清 ended
+			if (els.bgmAudio.ended) {
+				try {
+					els.bgmAudio.pause();
+				} catch (e0) {}
+			}
+			els.bgmAudio.currentTime = sec;
+			// 仍卡在曲尾时再强制一次（iOS / 部分 Chromium）
+			if (Math.abs(els.bgmAudio.currentTime - sec) > 0.25 && Number.isFinite(dur)) {
+				els.bgmAudio.load();
+				els.bgmAudio.currentTime = sec;
+			}
 		} catch (e) {}
 		lastSeCrossMs = null;
 	}
@@ -750,6 +770,7 @@
 		}
 		setAudioToChartMs(ms);
 		updatePlayhead();
+		ensurePlayheadVisible();
 	}
 
 	function onPlayheadPointerDown(e) {
@@ -1290,10 +1311,15 @@
 		if (els.bgmAudio.paused) {
 			ensureSeCtx();
 			lastSeCrossMs = null;
+			// 播完再按播放：从循环 A 或谱面 0 重开，不要接着曲尾往后空转
+			if (audioNearEnd()) {
+				setAudioToChartMs(loopA != null ? loopA : 0);
+			}
 			updatePlayhead();
 			ensurePlayheadVisible();
 			phFollow = true;
-			els.bgmAudio.play().catch(() => {});
+			const p = els.bgmAudio.play();
+			if (p && p.catch) p.catch(() => {});
 			loopPlayhead();
 			const b = $("#btn_editor_bgm_play");
 			if (b) b.textContent = "❚❚";
@@ -1319,10 +1345,20 @@
 			setStatus("请先加载并播放 BGM，再按 T", false);
 			return;
 		}
+		if (audioNearEnd()) {
+			setStatus("已在曲尾，请先把红线拖到要当「首拍」的位置，再点钉首拍", false);
+			return;
+		}
 		audioOffsetMs = Math.round(els.bgmAudio.currentTime * 1000);
 		if (els.audioOffset) els.audioOffset.value = String(audioOffsetMs);
+		lastSeCrossMs = null;
 		setStatus("已把当前音频 " + fmtAudioTime(els.bgmAudio.currentTime) + " 标为谱面 0ms（首拍偏移 " + audioOffsetMs + "ms）", true);
+		// 钉完后红线应对准谱面 0，并停在该音频位置（不要继续往曲尾走）
+		try {
+			els.bgmAudio.pause();
+		} catch (e) {}
 		updatePlayhead();
+		ensurePlayheadVisible();
 	}
 
 	function bindButtons() {
@@ -1409,7 +1445,10 @@
 				els.bgmAudio.src = bgmUrl;
 				els.bgmAudio.load();
 				lastSeCrossMs = null;
+				audioOffsetMs = 0;
+				if (els.audioOffset) els.audioOffset.value = "0";
 				setStatus("已加载 BGM：" + f.name, true);
+				updatePlayhead();
 			};
 		}
 		if (els.audioOffset) {
@@ -1421,7 +1460,7 @@
 		}
 		if (els.bgmAudio) {
 			els.bgmAudio.addEventListener("timeupdate", updatePlayhead);
-			["seeking", "seeked", "play", "playing", "pause", "ended"].forEach((ev) => {
+			["seeking", "seeked", "play", "playing", "pause"].forEach((ev) => {
 				els.bgmAudio.addEventListener(ev, () => {
 					lastSeCrossMs = null;
 				});
@@ -1429,6 +1468,13 @@
 			els.bgmAudio.addEventListener("pause", () => {
 				const b = $("#btn_editor_bgm_play");
 				if (b) b.textContent = "▶";
+			});
+			els.bgmAudio.addEventListener("ended", () => {
+				lastSeCrossMs = null;
+				const b = $("#btn_editor_bgm_play");
+				if (b) b.textContent = "▶";
+				updatePlayhead();
+				setStatus("BGM 已播完；再按 ▶ 会从" + (loopA != null ? "循环 A" : "开头") + "重播", true);
 			});
 		}
 
