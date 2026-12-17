@@ -1,7 +1,7 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=28">
+		<link rel="stylesheet" href="css/main.css?v=29">
 		<link rel="stylesheet" href="css/lobby.css?v=21">
 		<link rel="stylesheet" href="css/chart_editor.css?v=6">
 		<meta charset="utf-8">
@@ -451,16 +451,16 @@
 					<div id="clear_word" class="outline" data-text="CLEAR"></div>
 					<div id="voltage_sp" class="support">♪ SUPPORT</div>
 				</div>
-				<div id="ens_marker" class="ensemble-time">♪
-					<svg id="ens_gauge" viewBox = "0 0 158 57">
+				<div id="ens_marker">♪
+					<svg id="ens_gauge" viewBox="0 0 158 57" hidden>
 						<mask id="gauge3">
 							<path d="M10,1 A80,80,0,0,0,148,1 L157,15 A95,95,0,0,1,1,15 Z" fill="white" />
 						</mask>
 						<rect x="1" y="1" width="156" height="55" fill="#000" mask="url(#gauge3)" />
-						<rect id="ens_fill" x="1" y="1" width="140" height="55" fill="#ff6" mask="url(#gauge3)" />
+						<rect id="ens_fill" x="1" y="1" width="0" height="55" fill="#ff6" mask="url(#gauge3)" />
 						<path d="M10,1 A80,80,0,0,0,148,1 L157,15 A95,95,0,0,1,1,15 Z" stroke="#006" stroke-width="2" fill="#0000" />
 					</svg>
-					<div id="ensemble_sp" class="support">♪ SUPPORT</div>
+					<div id="ensemble_sp" class="support" hidden>♪ SUPPORT</div>
 				</div>
 				<div id="score">
 					<svg viewBox="0 0 993 60">
@@ -908,6 +908,6 @@
 	<script src="js/chart_editor.js?v=8"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=39" defer></script>
+	<script src="js/esm.js?v=40" defer></script>
 	<script src="js/lobby.js?v=23" defer></script>
 </html>

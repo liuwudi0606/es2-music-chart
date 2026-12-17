@@ -878,13 +878,14 @@ function showVoltage(voltage) {
 }
 
 function showEnsembleGauge(ensValue) {
+	if (!isFinite(ensValue)) ensValue = 0;
 	ensValue = ensValue > 1 ? 1 : ensValue < 0 ? 0 : ensValue;
 	const w = ensValue * 158;
 	if (w === _lastEnsWidth) return;
 	_lastEnsWidth = w;
 	const el = ensGaugeRect && ensGaugeRect[0];
 	if (el) el.setAttribute("width", w);
-	else ensGaugeRect.attr("width", w);
+	else if (ensGaugeRect && ensGaugeRect.attr) ensGaugeRect.attr("width", w);
 }
 
 function setJudgmentFlash(c, w, fs) {
@@ -1239,7 +1240,7 @@ function addScore(note, judgment, fs) {
 		vol += 1.2 * m * [1, 0.5, 1, 5][note.type] / (totalCount - hasEnsembleNote * 9);
 		if (note.type == 3)
 			startEnsembleSuccess();
-		else if (note.addEnsemble)
+		else if (note.addEnsemble && totalEnsemble > 0)
 			ensemble += (13 + ensSP) * m * [1, 0.5, 1][note.type] / 10 / totalEnsemble;
 	}
 	else if (note.type == 3)
@@ -1318,20 +1319,27 @@ function addScore(note, judgment, fs) {
 }
 
 function startEnsembleTime() {
+	// 仅开始灌槽时才出黄光圈；平时中心圈保持普通白边
 	$("#ens_marker").addClass("ensemble-time");
-	$("#ens_gauge").show();
+	$("#ens_gauge").show().prop("hidden", false);
 	$("#ensemble_sp")[["show", "hide"][+!ensSP]]();
 	$(".lane-pad").addClass("ensemble-glow");
 	setJudgmentArc(true);
 	applyJudgeLinePads(true);
 	ensemble = 0;
+	_lastEnsWidth = -1;
+	showEnsembleGauge(0);
 }
 
 function startEnsembleSuccess() {
 	if (ensemble >= 1) {
-		// 只藏 HUD，不藏判定线/音符；否则演出结束后键会「突然出现」没有接近缓冲
-		$("#score, #voltage, #combo, #ens_marker, #menu_btn").addClass("hide-ui");
+		// 演出期间判定线也隐藏；结束前再提前恢复，留给后续键接近缓冲
+		$("#score, #voltage, #combo, #ens_marker, #menu_btn, #line, #judgment_line, #hit_fx_layer").addClass("hide-ui");
 		document.body.classList.add("ensemble-playing");
+		try {
+			const fx = document.getElementById("hit_fx_layer");
+			if (fx) fx.innerHTML = "";
+		} catch (e) {}
 	} else {
 		endEnsembleTime(false);
 	}
@@ -1339,14 +1347,16 @@ function startEnsembleSuccess() {
 
 function endEnsembleTime(resetEnsemble) {
 	$("#ens_marker").removeClass("ensemble-time");
-	$("#ensemble_sp, #ens_gauge").hide();
-	$("#score, #voltage, #combo, #ens_marker, #menu_btn, .ui").removeClass("hide-ui");
+	$("#ensemble_sp, #ens_gauge").hide().prop("hidden", true);
+	$("#score, #voltage, #combo, #ens_marker, #menu_btn, #line, #judgment_line, #hit_fx_layer, .ui").removeClass("hide-ui");
 	document.body.classList.remove("ensemble-playing");
 	$(".lane-pad").removeClass("ensemble-glow");
 	setJudgmentArc(false);
 	applyJudgeLinePads(false);
 	if (resetEnsemble)
 		ensemble = -Infinity;
+	_lastEnsWidth = -1;
+	showEnsembleGauge(0);
 }
 
 function popNote(note) {
@@ -1424,13 +1434,13 @@ function mainLoop(t1) {
 		startEnsembleTime();
 	else if (ensemble >= 0 && ensembleEnd > 0 && ensembleEnd <= nowTime)
 		endEnsembleTime(true);
-	// 成功演出：在结束前按 hiSpeed 提前恢复 HUD，给下一颗键留可见接近段
+	// 成功演出：结束前按 hiSpeed 提前恢复 HUD+判定线，给下一颗键留可见接近段
 	if (
 		document.body.classList.contains("ensemble-playing") &&
 		ensembleEnd > 0 &&
 		nowTime >= ensembleEnd - Math.max(1.2, 4 / Math.max(0.5, hiSpeed))
 	) {
-		$("#score, #voltage, #combo, #menu_btn").removeClass("hide-ui");
+		$("#score, #voltage, #combo, #menu_btn, #line, #judgment_line").removeClass("hide-ui");
 	}
 
 	for (let headCursor = 0; headCursor < notes.length; headCursor++) {
@@ -2115,8 +2125,11 @@ $("#close_menu").on("click", function() {
 			comboSP2 = (comboSP2Lv >= 1) + (comboSP2Lv >= 4);
 
 			$("#voltage_sp")[["show", "hide"][+!volSP]]();
-			$("#ensemble_sp").hide();
+			$("#ensemble_sp, #ens_gauge").hide().prop("hidden", true);
+			$("#ens_marker").removeClass("ensemble-time");
 			$("#judgment_sp").hide();
+			_lastEnsWidth = -1;
+			showEnsembleGauge(0);
 			$("#menu").hide();
 			document.body.classList.remove("lobby-open", "lobby-settings-open");
 			syncLivePerfClass();
