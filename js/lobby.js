@@ -382,6 +382,30 @@
 		if (typeof window.setSongChartOffset === "function") window.setSongChartOffset(base);
 	}
 
+	function syncLoadingAppearFromMenu() {
+		const jl = document.getElementById("judge_line");
+		const ns = document.getElementById("note_skin");
+		const ljl = document.getElementById("loading_judge_line");
+		const lns = document.getElementById("loading_note_skin");
+		if (jl && ljl) ljl.value = jl.value || "a";
+		if (ns && lns) lns.value = ns.value || "a";
+	}
+
+	function applyLoadingAppearToMenu() {
+		const jl = document.getElementById("judge_line");
+		const ns = document.getElementById("note_skin");
+		const ljl = document.getElementById("loading_judge_line");
+		const lns = document.getElementById("loading_note_skin");
+		if (jl && ljl && ljl.value && jl.value !== ljl.value) {
+			jl.value = ljl.value;
+			try { window.jQuery(jl).trigger("change"); } catch (e) {}
+		}
+		if (ns && lns && lns.value && ns.value !== lns.value) {
+			ns.value = lns.value;
+			try { window.jQuery(ns).trigger("change"); } catch (e) {}
+		}
+	}
+
 	async function startPlayFlow() {
 		if (!selectedSong || !selectedDiff) return;
 		try {
@@ -394,6 +418,8 @@
 		$("#loading_diff").textContent = selectedDiff.diff;
 		const c = selectedSong.credits || {};
 		$("#loading_credits").textContent = `作词：${c.lyric || "-"}　作曲/编曲：${c.compose || "-"}`;
+		// 先同步外观选项，再加载背景+判定线/音符，避免「先加载通用再选」导致重载
+		syncLoadingAppearFromMenu();
 		setLiveBackground(selectedSong);
 		hide($("#lobby"));
 		show(loading);
@@ -408,7 +434,8 @@
 			const check = window.OfficialChart.validateOfficial(chartObj);
 			if (!check.ok) throw new Error(check.errors.join("\n"));
 
-			await new Promise((r) => setTimeout(r, 500));
+			await new Promise((r) => setTimeout(r, 400));
+			applyLoadingAppearToMenu();
 
 			window.__activeOfficialChart = chartObj;
 			applySongOffset(selectedSong);
@@ -419,11 +446,17 @@
 			window.jQuery("#chart_diff").val(DIFF_INDEX[selectedDiff.diff] ?? 0).trigger("change");
 			window.jQuery("#chart_lvl").val(selectedDiff.level).trigger("input");
 
-			// 加载页阶段预热判定线贴图，减少 iPad 开局空白
+			// 按加载页已选外观预热判定线/键位，与背景一次到位
 			try {
+				applyLoadingAppearToMenu();
 				const styleId = (document.getElementById("judge_line") || {}).value || "a";
+				const skinId = (document.getElementById("note_skin") || {}).value || "a";
+				if (typeof window.applyNoteSkin === "function") window.applyNoteSkin(skinId);
+				else if (typeof window.updateNoteSkinPreview === "function") window.updateNoteSkinPreview(skinId);
 				if (typeof window.preloadJudgeLineAssets === "function")
 					await window.preloadJudgeLineAssets(styleId);
+				if (typeof window.applyJudgeLineStyle === "function")
+					window.applyJudgeLineStyle(styleId);
 				const playLanes =
 					window.OfficialChart && typeof window.OfficialChart.inferLanes === "function"
 						? window.OfficialChart.inferLanes(chartObj.Notes, chartObj.LaneCount || 15)
@@ -742,6 +775,26 @@
 		$("#btn_back_lobby").onclick = returnToLobby;
 		$("#btn_menu_back").onclick = returnToLobby;
 		$("#btn_loading_back").onclick = returnToLobby;
+		const loadingJudge = $("#loading_judge_line");
+		const loadingSkin = $("#loading_note_skin");
+		if (loadingJudge) {
+			loadingJudge.onchange = function () {
+				const jl = document.getElementById("judge_line");
+				if (jl) {
+					jl.value = loadingJudge.value;
+					try { window.jQuery(jl).trigger("change"); } catch (e) {}
+				}
+			};
+		}
+		if (loadingSkin) {
+			loadingSkin.onchange = function () {
+				const ns = document.getElementById("note_skin");
+				if (ns) {
+					ns.value = loadingSkin.value;
+					try { window.jQuery(ns).trigger("change"); } catch (e) {}
+				}
+			};
+		}
 		const endModal = $("#live_chart_end_modal");
 		const endListen = $("#live_chart_end_listen");
 		const endLobby = $("#live_chart_end_lobby");

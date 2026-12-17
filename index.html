@@ -1,8 +1,8 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=27">
-		<link rel="stylesheet" href="css/lobby.css?v=20">
+		<link rel="stylesheet" href="css/main.css?v=28">
+		<link rel="stylesheet" href="css/lobby.css?v=21">
 		<link rel="stylesheet" href="css/chart_editor.css?v=6">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width, viewport-fit=cover" />
@@ -50,6 +50,41 @@
 			<div class="diff-badge" id="loading_diff">EXPERT</div>
 			<h1 id="loading_title">加载中</h1>
 			<p id="loading_credits"></p>
+			<div class="loading-appear" id="loading_appear">
+				<p class="loading-appear-hint">先选外观，再与背景一并加载</p>
+				<label class="loading-appear-row">判定线
+					<select id="loading_judge_line" aria-label="判定线样式">
+						<option value="a" selected>TYPE A</option>
+						<option value="b">TYPE B</option>
+						<option value="b_bright">TYPE B 亮</option>
+						<option value="april2020">April 2020</option>
+						<option value="april2022">April 2022</option>
+					</select>
+				</label>
+				<label class="loading-appear-row">音符
+					<select id="loading_note_skin" aria-label="音符样式">
+						<option value="a" selected>TYPE A</option>
+						<option value="b">TYPE B</option>
+						<option value="c">TYPE C</option>
+						<option value="d">TYPE D</option>
+						<option value="e">TYPE E</option>
+						<option value="f">TYPE F</option>
+						<option value="g">TYPE G</option>
+						<option value="h">TYPE H</option>
+						<option value="bebeduck">小鸭</option>
+						<option value="anipop">Anipop</option>
+						<option value="azuki">Azuki</option>
+						<option value="cyber">Cyber</option>
+						<option value="feirenzai">非人哉</option>
+						<option value="luoxiaohei">罗小黑</option>
+						<option value="pengsoo">Pengsoo</option>
+						<option value="wadada">Wadada</option>
+						<option value="springfes_2023">SpringFes 2023</option>
+						<option value="springfes_2025_cyber">SpringFes 2025 Cyber</option>
+						<option value="springfes_2026">SpringFes 2026</option>
+					</select>
+				</label>
+			</div>
 			<div class="bar"><i></i></div>
 		</div>
 		<div id="editor_panel" class="hidden">
@@ -873,6 +908,6 @@
 	<script src="js/chart_editor.js?v=8"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=38" defer></script>
-	<script src="js/lobby.js?v=22" defer></script>
+	<script src="js/esm.js?v=39" defer></script>
+	<script src="js/lobby.js?v=23" defer></script>
 </html>

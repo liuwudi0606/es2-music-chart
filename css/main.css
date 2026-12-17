@@ -1409,6 +1409,13 @@ body.live-perf #line.judgment-arc img,
 body.live-perf #line.judgment-arc.ensemble img {
 	filter: none !important;
 }
+/* 动画被系统暂停时也不要长期留白环 */
+.mark.effect.official-hit.hit-done {
+	opacity: 0 !important;
+	visibility: hidden !important;
+	pointer-events: none !important;
+}
+
 body.live-perf .mark.effect.official-hit {
 	animation-duration: 0.28s;
 }

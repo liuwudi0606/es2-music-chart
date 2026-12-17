@@ -268,6 +268,7 @@ function applyJudgeLineStyle(id) {
 	updateJudgeLinePreview(judgeLineId);
 	if (numLanes) loadJudgmentLine(numLanes);
 }
+window.applyJudgeLineStyle = applyJudgeLineStyle;
 
 const NOTE_SKIN_LABELS = {
 	a: "TYPE A",
@@ -395,6 +396,7 @@ function applyNoteSkin(id) {
 	});
 	updateNoteSkinPreview(noteSkinId);
 }
+window.applyNoteSkin = applyNoteSkin;
 
 function refreshSePools() {
 	tapSE = $(".se-tap");
@@ -639,14 +641,16 @@ function flashLanePad(position, count) {
 	const pad = pads[lanePadIndex(position, count)];
 	if (!pad) return;
 	pad.classList.remove("pad-flash");
-	requestAnimationFrame(function () {
-		pad.classList.add("pad-flash");
-	});
+	// 强制回流后再加，避免 class 粘住；低电量动画停时也靠 timeout 清掉
+	void pad.offsetWidth;
+	pad.classList.add("pad-flash");
 	clearTimeout(pad._flashTimer);
 	pad._flashTimer = setTimeout(function () {
 		pad.classList.remove("pad-flash");
-	}, 180);
+	}, 160);
 }
+
+const MAX_HIT_FX = 10;
 
 function popTapEffect(position, count, effect) {
 	flashLanePad(position, count);
@@ -673,14 +677,29 @@ function popTapEffect(position, count, effect) {
 	}
 	const star = a.querySelector(".hit-star");
 	if (star && kind === "hit-flick") star.src = "assets/official_fx/music_fx_five_star.png";
-	if (document.body.classList.contains("live-perf"))
-		a.classList.add("hit-lite");
+	const lite = document.body.classList.contains("live-perf");
+	if (lite) a.classList.add("hit-lite");
 	const layer = document.getElementById("hit_fx_layer") || judgmentLine[0] || judgmentLine;
-	if (layer && layer.appendChild) layer.appendChild(a);
+	const host = layer && layer.appendChild ? layer : (judgmentLine[0] || judgmentLine);
+	// 低电量/后台时 CSS 动画会停，白环叠住越按越大：限额 + 超时强制移除
+	while (host && host.childElementCount >= MAX_HIT_FX) {
+		const oldest = host.firstElementChild;
+		if (!oldest) break;
+		oldest.remove();
+	}
+	if (host && host.appendChild) host.appendChild(a);
 	else judgmentLine.append(a);
-	setTimeout(function () {
+	let dead = false;
+	const kill = function () {
+		if (dead) return;
+		dead = true;
+		a.classList.add("hit-done");
+		a.style.opacity = "0";
+		a.style.visibility = "hidden";
 		a.remove();
-	}, document.body.classList.contains("live-perf") ? 320 : 480);
+	};
+	a.addEventListener("animationend", kill, { once: true });
+	setTimeout(kill, lite ? 280 : 420);
 }
 
 const COMBO_DIGIT_BASE = "assets/official_notes/musicgame_combo_text_";
@@ -708,6 +727,8 @@ function precacheComboArt() {
 }
 
 let _comboDigitsCache = { str: "", kind: "" };
+/** 全彩连击：Amazing/Perfect 保持彩字；一旦 Great/Good/Bad 则白字直到本局结束 */
+let comboColorAlive = true;
 
 function renderComboDigits(n, kind) {
 	const box = document.getElementById("combo_num");
@@ -1258,7 +1279,9 @@ function addScore(note, judgment, fs) {
 			? Math.floor(10000 * (aaScore += a * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type]) / totalCount)
 			: (score += bankerRound(bankerRound(stats * 2 / totalCount) * mult * [1, 0.5, 1, ensemble >= 1 ? 10 : 1][note.type] * m));
 	const diff = +chartDiffSelect.val();
-	const comboKind = judgment >= 5 ? "amazing" : judgment >= 4 ? "perfect" : "normal";
+	// 全彩粘性：非 Perfect 档（红/黄等）破彩后本局一律白字，不再「打彩出彩、打普通出白」
+	if (judgment > 0 && judgment < 4) comboColorAlive = false;
+	const comboKind = !comboColorAlive ? "normal" : judgment >= 5 ? "amazing" : "perfect";
 	const lite = document.body.classList.contains("live-perf");
 
 	const paintHitUI = function () {
@@ -2050,12 +2073,20 @@ $("#close_menu").on("click", function() {
 		_lastVolWidth = -1;
 		_lastEnsWidth = -1;
 		_comboDigitsCache = { str: "", kind: "" };
+		comboColorAlive = true;
 		showScore(score = 0, +chartDiffSelect.val());
 		showVoltage(vol = 0.2);
 		showEnsembleGauge(ensemble = -Infinity);
 		combo = 0;
 		maxCombo = 0;
 		judgeCounts = { amazing: 0, perfect: 0, great: 0, good: 0, bad: 0, miss: 0 };
+		try {
+			const fx = document.getElementById("hit_fx_layer");
+			if (fx) fx.innerHTML = "";
+			document.querySelectorAll("#judgment_line .lane-pad.pad-flash").forEach(function (p) {
+				p.classList.remove("pad-flash");
+			});
+		} catch (eFx) {}
 		liveResultShown = false;
 		hideLiveResult();
 		setComboVisible(false);
