@@ -894,8 +894,8 @@ function showScore(score, difficulty) {
 		else if (scoreGaugeRect && scoreGaugeRect.attr) scoreGaugeRect.attr("width", w);
 		if (gaugeFill && gaugeFill[0]) gaugeFill[0].setAttribute("width", w);
 		else if (gaugeFill && gaugeFill.attr) gaugeFill.attr("width", w);
-		const clip = document.getElementById("score_bar_fill_clip");
-		if (clip) clip.style.width = Math.max(0, Math.min(97.6, (w / 975) * 97.6)) + "%";
+		const track = document.getElementById("score_bar_track");
+		if (track) track.style.setProperty("--score-pct", Math.max(0, Math.min(100, (w / 975) * 100)) + "%");
 		const fillImg = document.getElementById("score_bar_fill_img");
 		if (fillImg) {
 			const want = (!isChallenge && score >= grades[4])
@@ -1523,10 +1523,7 @@ function mainLoop(t1) {
 			&& notes[headCursor].follows
 			&& !notes[headCursor].holdSegmentElement) {
 			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-			w.setAttribute("fill", "url(#hold_grad)");
-			w.setAttribute("stroke", "#ffffff");
-			w.setAttribute("stroke-width", "6");
-			w.setAttribute("stroke-linejoin", "round");
+			w.setAttribute("fill", "#fff9");
 			holdSegments.prepend(notes[headCursor].holdSegmentElement = w);
 		}
 	}
@@ -1666,14 +1663,9 @@ function mainLoop(t1) {
 					let mRaw = multiplier(trackTime[note.group] - t);
 					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
-					// 长条主体改回饱满粗度，仅在靠近圆心端（末尾）平滑收细
-					let rPad = 62 * noteSize;
-					let tipT = Math.max(0, Math.min(1, (m - 1 / 3) / (2 / 3)));
-					let tipScale = tipT < 0.25
-						? (0.28 + 0.64 * Math.pow(tipT / 0.25, 1.35))
-						: (0.92 + 0.08 * tipT);
+					// 简洁白色半透明条：纯线性透视，不加额外渐变与变形特效
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
-						r = rPad * tipScale,
+						r = 56 * noteSize * m,
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);
@@ -1722,19 +1714,6 @@ function mainLoop(t1) {
 					}
 				}
 				note.holdSegmentElement.setAttribute("d", command1 + command2);
-				// 长条按住期间切换高亮渐变 + 周期特效光
-				const holdActiveNow = note.headTime <= nowTime && note.time > nowTime;
-				if (holdActiveNow) {
-					note.holdSegmentElement.setAttribute("fill", "url(#hold_grad_active)");
-					note.holdSegmentElement.classList.add("hold-active");
-					if (!note._lastHoldFxWall || (performance.now() - note._lastHoldFxWall) > 150) {
-						note._lastHoldFxWall = performance.now();
-						popTapEffect(note.pos, 1, 1);
-					}
-				} else {
-					note.holdSegmentElement.setAttribute("fill", "url(#hold_grad)");
-					note.holdSegmentElement.classList.remove("hold-active");
-				}
 				}
 				note._holdPathCached = true;
 				}
@@ -1810,7 +1789,7 @@ function mainLoop(t1) {
 		asRaf = requestAnimationFrame(mainLoop);
 		asTimeout = null;
 
-		if (!document.body.classList.contains("live-perf") && fps[0])
+		if (document.body.classList.contains("show-debug") && fps[0])
 			fpsShow.text((60000 / (t1 - fps[fpsCursor])).toFixed(2) + ` FPS (Rendering time = ${renderTime.toFixed(1)} ms); #Touches = ${Object.keys(touches).length}; Voltage = ${(vol * 100).toFixed(2)}; Ensemble = ${(ensemble * 100).toFixed(2)}`).show();
 		fps[fpsCursor] = t1;
 		fpsCursor = (fpsCursor + 1) % 50;

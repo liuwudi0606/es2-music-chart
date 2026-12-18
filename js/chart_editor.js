@@ -1665,33 +1665,38 @@
 		const bgClearBtn = $("#btn_editor_bg_clear");
 		if (bgUploadBtn && bgFileInp) {
 			bgUploadBtn.onclick = () => bgFileInp.click();
-			bgFileInp.onchange = () => {
+			bgFileInp.onchange = async () => {
 				const f = bgFileInp.files && bgFileInp.files[0];
 				if (!f) return;
 				if (f.type && f.type.startsWith("video/")) {
-					const url = URL.createObjectURL(f);
-					if (window.LobbyMeta) window.LobbyMeta.updateSongMeta({ bgVideo: url });
+					if (window.LobbyMeta && typeof window.LobbyMeta.saveSongMedia === "function") {
+						await window.LobbyMeta.saveSongMedia("video", f);
+					} else if (window.LobbyMeta) {
+						window.LobbyMeta.updateSongMeta({ bgVideo: URL.createObjectURL(f) });
+					}
 					const lab = $("#editor_bg_label");
 					if (lab) lab.textContent = "视频：" + f.name;
-					setStatus("已设置背景视频：" + f.name, true);
+					setStatus("已保存背景视频到本地：" + f.name, true);
 				} else {
-					const fr = new FileReader();
-					fr.onload = () => {
-						if (typeof fr.result === "string" && window.LobbyMeta) {
-							window.LobbyMeta.updateSongMeta({ poster: fr.result, bgVideo: "" });
-							const lab = $("#editor_bg_label");
-							if (lab) lab.textContent = "图片：" + f.name;
-							setStatus("已设置背景图片：" + f.name, true);
-						}
-					};
-					fr.readAsDataURL(f);
+					if (window.LobbyMeta && typeof window.LobbyMeta.saveSongMedia === "function") {
+						await window.LobbyMeta.saveSongMedia("video", null);
+						await window.LobbyMeta.saveSongMedia("poster", f);
+					}
+					const lab = $("#editor_bg_label");
+					if (lab) lab.textContent = "图片：" + f.name;
+					setStatus("已保存背景图片到本地：" + f.name, true);
 				}
 				bgFileInp.value = "";
 			};
 		}
 		if (bgClearBtn) {
-			bgClearBtn.onclick = () => {
-				if (window.LobbyMeta) window.LobbyMeta.updateSongMeta({ poster: "", bgVideo: "" });
+			bgClearBtn.onclick = async () => {
+				if (window.LobbyMeta && typeof window.LobbyMeta.saveSongMedia === "function") {
+					await window.LobbyMeta.saveSongMedia("poster", null);
+					await window.LobbyMeta.saveSongMedia("video", null);
+				} else if (window.LobbyMeta) {
+					window.LobbyMeta.updateSongMeta({ poster: "", bgVideo: "" });
+				}
 				const lab = $("#editor_bg_label");
 				if (lab) lab.textContent = "默认背景";
 				setStatus("已恢复默认背景", true);
@@ -1881,17 +1886,26 @@
 		setPvWindow(1.8);
 
 		if (els.bgmFile) {
-			els.bgmFile.onchange = () => {
+			els.bgmFile.onchange = async () => {
 				const f = els.bgmFile.files && els.bgmFile.files[0];
 				if (!f) return;
-				if (bgmUrl) URL.revokeObjectURL(bgmUrl);
-				bgmUrl = URL.createObjectURL(f);
-				els.bgmAudio.src = bgmUrl;
+				let useUrl = "";
+				if (window.LobbyMeta && typeof window.LobbyMeta.saveSongMedia === "function") {
+					useUrl = await window.LobbyMeta.saveSongMedia("audio", f);
+				}
+				if (!useUrl) {
+					if (bgmUrl) URL.revokeObjectURL(bgmUrl);
+					bgmUrl = URL.createObjectURL(f);
+					useUrl = bgmUrl;
+				} else {
+					bgmUrl = null;
+				}
+				els.bgmAudio.src = useUrl;
 				els.bgmAudio.load();
 				lastSeCrossMs = null;
 				audioOffsetMs = 0;
 				if (els.audioOffset) els.audioOffset.value = "0";
-				setStatus("已加载 BGM：" + f.name, true);
+				setStatus("已加载并保存 BGM 到本地：" + f.name, true);
 				updatePlayhead();
 			};
 		}

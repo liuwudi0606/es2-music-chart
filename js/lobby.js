@@ -32,16 +32,115 @@
 		return JSON.parse(JSON.stringify(o));
 	}
 
-	/** 只存元数据 + 谱面 + 小封面；音频/大海报 blob 重开页面后失效，不落盘 */
+	/** IndexedDB 本地媒体后台存储：持久化原创谱面的 BGM / 背景图 / 背景视频，删谱时同步删除 */
+	const LocalMediaDB = (() => {
+		const DB_NAME = "es2_local_media_v1";
+		const STORE = "blobs";
+		let dbPromise = null;
+		function open() {
+			if (dbPromise) return dbPromise;
+			dbPromise = new Promise((resolve) => {
+				try {
+					const req = indexedDB.open(DB_NAME, 1);
+					req.onupgradeneeded = () => {
+						const db = req.result;
+						if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+					};
+					req.onsuccess = () => resolve(req.result);
+					req.onerror = () => resolve(null);
+				} catch (e) {
+					resolve(null);
+				}
+			});
+			return dbPromise;
+		}
+		async function put(key, blob) {
+			const db = await open();
+			if (!db || !blob) return false;
+			return new Promise((resolve) => {
+				try {
+					const tx = db.transaction(STORE, "readwrite");
+					tx.objectStore(STORE).put(blob, key);
+					tx.oncomplete = () => resolve(true);
+					tx.onerror = () => resolve(false);
+				} catch (e) {
+					resolve(false);
+				}
+			});
+		}
+		async function get(key) {
+			const db = await open();
+			if (!db) return null;
+			return new Promise((resolve) => {
+				try {
+					const tx = db.transaction(STORE, "readonly");
+					const req = tx.objectStore(STORE).get(key);
+					req.onsuccess = () => resolve(req.result || null);
+					req.onerror = () => resolve(null);
+				} catch (e) {
+					resolve(null);
+				}
+			});
+		}
+		async function del(key) {
+			const db = await open();
+			if (!db) return;
+			return new Promise((resolve) => {
+				try {
+					const tx = db.transaction(STORE, "readwrite");
+					tx.objectStore(STORE).delete(key);
+					tx.oncomplete = () => resolve();
+					tx.onerror = () => resolve();
+				} catch (e) {
+					resolve();
+				}
+			});
+		}
+		async function delSong(songId) {
+			if (!songId) return;
+			await Promise.all([
+				del("audio:" + songId),
+				del("poster:" + songId),
+				del("video:" + songId)
+			]);
+		}
+		return { put, get, del, delSong };
+	})();
+
+	async function restoreSongMedia(song) {
+		if (!song || !song.id) return song;
+		if (song._hasStoredAudio && (!song.audio || !/^blob:/.test(song.audio))) {
+			const blob = await LocalMediaDB.get("audio:" + song.id);
+			if (blob) {
+				song.audio = URL.createObjectURL(blob);
+				song.sourceType = "local_audio";
+			} else {
+				song._hasStoredAudio = false;
+				if (!song.audio) song.sourceType = "chart_only";
+			}
+		}
+		if (song._hasStoredPoster && (!song.poster || /^blob:/.test(song.poster) === false)) {
+			const blob = await LocalMediaDB.get("poster:" + song.id);
+			if (blob) song.poster = URL.createObjectURL(blob);
+		}
+		if (song._hasStoredBgVideo && (!song.bgVideo || !/^blob:/.test(song.bgVideo))) {
+			const blob = await LocalMediaDB.get("video:" + song.id);
+			if (blob) song.bgVideo = URL.createObjectURL(blob);
+		}
+		return song;
+	}
+
+	/** 存元数据 + 谱面 + 小封面；音频与背景大文件走 IndexedDB 持久化，保存时留标记 */
 	function saveCustomSongs() {
 		try {
 			const list = library.songs
 				.filter((s) => s._custom)
 				.map((s) => {
 					const o = Object.assign({}, s);
-					delete o.audio;
+					if (o.audio && /^blob:/.test(o.audio)) delete o.audio;
 					if (o.poster && /^blob:/.test(o.poster)) delete o.poster;
-					o.sourceType = "chart_only";
+					if (o.bgVideo && /^blob:/.test(o.bgVideo)) delete o.bgVideo;
+					o.sourceType = o._hasStoredAudio || o.audio ? "local_audio" : "chart_only";
 					return o;
 				});
 			window.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(list));
@@ -63,19 +162,22 @@
 	async function loadLibrary() {
 		const res = await fetch("songs/library.json");
 		library = await res.json();
-		loadCustomSongs().forEach((s) => library.songs.push(s));
+		const customs = loadCustomSongs();
+		await Promise.all(customs.map(restoreSongMedia));
+		customs.forEach((s) => library.songs.push(s));
 		renderList();
 		if (library.songs.length) selectSong(library.songs[0]);
 	}
 
 	function deleteCustomSong(song) {
 		if (!song || !song._custom) return;
-		if (!window.confirm("删除原创谱面「" + song.title + "」？")) return;
-		if (song.audio && /^blob:/.test(song.audio)) {
-			try {
-				URL.revokeObjectURL(song.audio);
-			} catch (e) {}
-		}
+		if (!window.confirm("删除原创谱面「" + song.title + "」（本地保存的 BGM 与背景也将一并删除）？")) return;
+		[song.audio, song.poster, song.bgVideo].forEach((u) => {
+			if (u && /^blob:/.test(u)) {
+				try { URL.revokeObjectURL(u); } catch (e) {}
+			}
+		});
+		LocalMediaDB.delSong(song.id);
 		library.songs = library.songs.filter((s) => s !== song);
 		saveCustomSongs();
 		if (selectedSong === song) {
@@ -531,6 +633,7 @@
 					window.refreshJudgmentLineLayout();
 			} catch (ePre) {}
 
+			await restoreSongMedia(selectedSong);
 			await setupAudioSource(selectedSong);
 
 			hide(loading);
@@ -769,8 +872,20 @@
 				_custom: true,
 				_customChart: chart
 			};
-			if (poster) song.poster = poster;
-			if (audio) song.audio = audio;
+			if (poster) {
+				song.poster = poster;
+				if (jacketFile) {
+					song._hasStoredPoster = true;
+					await LocalMediaDB.put("poster:" + song.id, jacketFile);
+				}
+			}
+			if (audio) {
+				song.audio = audio;
+				if (bgmFile) {
+					song._hasStoredAudio = true;
+					await LocalMediaDB.put("audio:" + song.id, bgmFile);
+				}
+			}
 			library.songs.push(song);
 			saveCustomSongs();
 			closeCreateModal();
@@ -859,12 +974,70 @@
 				renderList();
 				renderDetail();
 			},
+			async saveSongMedia(kind, blobOrFile) {
+				if (!selectedSong || !selectedSong.id) return "";
+				const id = selectedSong.id;
+				if (kind === "audio") {
+					if (selectedSong.audio && /^blob:/.test(selectedSong.audio)) {
+						try { URL.revokeObjectURL(selectedSong.audio); } catch (e) {}
+					}
+					if (!blobOrFile) {
+						selectedSong.audio = "";
+						selectedSong._hasStoredAudio = false;
+						selectedSong.sourceType = "chart_only";
+						await LocalMediaDB.del("audio:" + id);
+					} else {
+						await LocalMediaDB.put("audio:" + id, blobOrFile);
+						selectedSong.audio = URL.createObjectURL(blobOrFile);
+						selectedSong._hasStoredAudio = true;
+						selectedSong.sourceType = "local_audio";
+					}
+					saveCustomSongs();
+					renderDetail();
+					return selectedSong.audio || "";
+				}
+				if (kind === "poster") {
+					if (selectedSong.poster && /^blob:/.test(selectedSong.poster)) {
+						try { URL.revokeObjectURL(selectedSong.poster); } catch (e) {}
+					}
+					if (!blobOrFile) {
+						selectedSong.poster = selectedSong.jacket || "";
+						selectedSong._hasStoredPoster = false;
+						await LocalMediaDB.del("poster:" + id);
+					} else {
+						await LocalMediaDB.put("poster:" + id, blobOrFile);
+						selectedSong.poster = URL.createObjectURL(blobOrFile);
+						selectedSong._hasStoredPoster = true;
+					}
+					saveSongMetaOverride(selectedSong);
+					renderDetail();
+					return selectedSong.poster || "";
+				}
+				if (kind === "video") {
+					if (selectedSong.bgVideo && /^blob:/.test(selectedSong.bgVideo)) {
+						try { URL.revokeObjectURL(selectedSong.bgVideo); } catch (e) {}
+					}
+					if (!blobOrFile) {
+						selectedSong.bgVideo = "";
+						selectedSong._hasStoredBgVideo = false;
+						await LocalMediaDB.del("video:" + id);
+					} else {
+						await LocalMediaDB.put("video:" + id, blobOrFile);
+						selectedSong.bgVideo = URL.createObjectURL(blobOrFile);
+						selectedSong._hasStoredBgVideo = true;
+					}
+					saveCustomSongs();
+					return selectedSong.bgVideo || "";
+				}
+				return "";
+			},
 			importPackSong(pack) {
 				if (!pack || !pack.chart) return null;
 				const diffName = String(pack.diff || pack.chart.Difficulty || "EXPERT").toUpperCase();
 				const levelNum = +(pack.level || pack.chart.Level || 15) || 15;
+				const id = "pack_" + Date.now();
 				const song = {
-					id: "pack_" + Date.now(),
+					id,
 					title: pack.title || "导入谱面",
 					titleEn: pack.titleEn || "",
 					unit: pack.unit || "",
@@ -880,7 +1053,19 @@
 					_customChart: pack.chart,
 					diffs: [{ diff: diffName, level: levelNum, chart: CUSTOM_CHART_PATH }]
 				};
-				songs.push(song);
+				library.songs.push(song);
+				if (pack.audio && pack.audio.startsWith("data:")) {
+					fetch(pack.audio).then((r) => r.blob()).then((b) => {
+						song._hasStoredAudio = true;
+						LocalMediaDB.put("audio:" + id, b).then(() => saveCustomSongs());
+					}).catch(() => {});
+				}
+				if (pack.bgVideo && pack.bgVideo.startsWith("data:")) {
+					fetch(pack.bgVideo).then((r) => r.blob()).then((b) => {
+						song._hasStoredBgVideo = true;
+						LocalMediaDB.put("video:" + id, b).then(() => saveCustomSongs());
+					}).catch(() => {});
+				}
 				saveCustomSongs();
 				selectSong(song);
 				return song;

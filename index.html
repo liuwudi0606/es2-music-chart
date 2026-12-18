@@ -1,7 +1,7 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=30">
+		<link rel="stylesheet" href="css/main.css?v=31">
 		<link rel="stylesheet" href="css/lobby.css?v=22">
 		<link rel="stylesheet" href="css/chart_editor.css?v=9">
 		<meta charset="utf-8">
@@ -497,16 +497,6 @@
 							<circle cx="1250" cy="1250" r="800" fill="white" />
 							<circle cx="1250" cy="1250" r="95" fill="black" />
 						</mask>
-						<linearGradient id="hold_grad" x1="0%" y1="0%" x2="0%" y2="100%">
-							<stop offset="0%" stop-color="#fff8d6" stop-opacity="0.92" />
-							<stop offset="50%" stop-color="#ffffff" stop-opacity="0.88" />
-							<stop offset="100%" stop-color="#ffe78a" stop-opacity="0.95" />
-						</linearGradient>
-						<linearGradient id="hold_grad_active" x1="0%" y1="0%" x2="0%" y2="100%">
-							<stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
-							<stop offset="50%" stop-color="#fff2a8" stop-opacity="0.98" />
-							<stop offset="100%" stop-color="#ffd54f" stop-opacity="1" />
-						</linearGradient>
 					</defs>
 					<!-- WebKit/iPad：用属性 mask，style mask 常失效导致长条穿心 -->
 					<g mask="url(#main_region)">
@@ -556,8 +546,7 @@
 					<div id="ensemble_sp" class="support" hidden>♪ SUPPORT</div>
 				</div>
 				<div id="score" class="official-score-bar">
-					<img class="score-bar-base" src="assets/official_notes/musicgame_bar_base_score_9s.png" alt="" draggable="false">
-					<div class="score-bar-fill-clip" id="score_bar_fill_clip">
+					<div class="score-bar-track" id="score_bar_track">
 						<img id="score_bar_fill_img" src="assets/official_notes/musicgame_bar_score1.png" alt="" draggable="false">
 					</div>
 					<svg viewBox="0 0 993 60">
@@ -991,9 +980,9 @@
 	<script src="js/VideoSource.js?v=10"></script>
 	<script src="js/official_chart.js?v=6"></script>
 	<script src="js/official_judge.js?v=2"></script>
-	<script src="js/chart_editor.js?v=11"></script>
+	<script src="js/chart_editor.js?v=12"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=42" defer></script>
-	<script src="js/lobby.js?v=24" defer></script>
+	<script src="js/esm.js?v=43" defer></script>
+	<script src="js/lobby.js?v=25" defer></script>
 </html>
