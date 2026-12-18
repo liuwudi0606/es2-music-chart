@@ -1720,8 +1720,8 @@ function mainLoop(t1) {
 		if (skill[2] > 0 && nowTime - skill[2] < skill[0])
 			hasSkill = true;
 	}
-	if (!hasSkill)
-		scoreUp.removeClass("in-effect");
+	if (!hasSkill && scoreUp[0] && scoreUp[0].classList.contains("in-effect"))
+		scoreUp[0].classList.remove("in-effect");
 
 	if (ensemble < 0 && ensembleStart > 0 && ensembleStart <= nowTime && ensembleEnd > nowTime)
 		startEnsembleTime();
@@ -1736,13 +1736,14 @@ function mainLoop(t1) {
 		$("#score, #voltage, #combo, #menu_btn, #line, #judgment_line").removeClass("hide-ui");
 	}
 
+	const leadTime = 5 / hiSpeed;
 	for (let headCursor = 0; headCursor < notes.length; headCursor++) {
-		if (notes[headCursor].headScrollTime - 5 / hiSpeed <= trackTime[notes[headCursor].group]
-			&& notes[headCursor].follows
-			&& !notes[headCursor].holdSegmentElement) {
+		const hn = notes[headCursor];
+		if (hn.processed || !hn.follows || hn.holdSegmentElement) continue;
+		if (hn.headScrollTime - leadTime <= trackTime[hn.group]) {
 			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
 			w.setAttribute("fill", "#fff9");
-			holdSegments.prepend(notes[headCursor].holdSegmentElement = w);
+			holdSegments.prepend(hn.holdSegmentElement = w);
 		}
 	}
 
@@ -1787,24 +1788,41 @@ function mainLoop(t1) {
 		}
 	}
 
+	const halfW = window.innerWidth * 0.5;
+	const originY = window.innerHeight * 0.5 - 40 * ruler;
+	const laneDenom = Math.max(1, numLanes - 1);
+	const deg2rad = Math.PI / 180;
+	const perfMode = document.body.classList.contains("live-perf");
+	const missLimit = (window.OfficialJudge && OfficialJudge.missAfterSec()) || 0.17;
+
 	for (let i = notes.length - 1; i >= 0; i--) {
 		let note = notes[i];
-		
-		if (!note.processed) {
-			let tempSimul = note.simul ? note.simul.filter(x => !x.processed).map(x => x.pos) : [];
-			if (!tempSimul.length) tempSimul = [note.pos];
-			let m = multiplier(trackTime[note.group] - note.scrollTime);
-			if (!(m > 0) || !isFinite(m)) m = 0.0001;
-			let angle = (270 + 120 * note.pos / (numLanes - 1)) * Math.PI / 180;
-			let radius = 9.5 + 70.5 * (m - 1/3) * 1.5,
-				radius2 = radius * 10,
-				angle1 = (270 + 120 * Math.max(...tempSimul) / (numLanes - 1)) * Math.PI / 180,
-				angle2 = (270 + 120 * Math.min(...tempSimul) / (numLanes - 1)) * Math.PI / 180;
+		if (note.processed) continue;
 
-			if (note.scrollTime - 5 / hiSpeed <= trackTime[note.group]) {				
-				if (!note.noteElement) {
-					popNote(note);
-					if (tempSimul.length > 1 && !note.simulHintElement) {
+		const tt = trackTime[note.group];
+		const isVisible = note.scrollTime - leadTime <= tt;
+		// 未出场且无长条可见段：直接跳过，避免对整首 1200+ 音符做三角函数与数组分配
+		if (!isVisible && !note.noteElement && !note.holdSegmentElement) continue;
+
+		if (isVisible) {
+			let m = multiplier(tt - note.scrollTime);
+			if (!(m > 0) || !isFinite(m)) m = 0.0001;
+			if (note._cosA === undefined || note._laneDenom !== laneDenom) {
+				const ang = (270 + 120 * note.pos / laneDenom) * deg2rad;
+				note._cosA = Math.cos(ang);
+				note._sinA = Math.sin(ang);
+				note._laneDenom = laneDenom;
+			}
+			const radius = 9.5 + 70.5 * (m - 1 / 3) * 1.5;
+
+			if (!note.noteElement) {
+				popNote(note);
+				if (note.simul && note.simul.length > 1 && !note.simulHintElement) {
+					let activeSimul = 0;
+					for (let s = 0; s < note.simul.length; s++) {
+						if (!note.simul[s].processed) activeSimul++;
+					}
+					if (activeSimul > 1) {
 						let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
 						w.setAttribute("stroke", "#fff");
 						w.setAttribute("stroke-width", "8");
@@ -1813,30 +1831,46 @@ function mainLoop(t1) {
 						simulHints.prepend(w);
 					}
 				}
-				note.noteElement.style.setProperty("--multiplier", m);
-				note.noteElement.style.top = `calc(50% - ${40 + radius * Math.sin(angle)} * var(--ruler))`;
-				note.noteElement.style.left = `calc(50% + ${radius * Math.cos(angle)} * var(--ruler))`;
 			}
-		    else if (note.noteElement) {
-				note.noteElement.remove();
-				if (note.simulHintElement)
-					note.simulHintElement.remove();
-				if (note.holdSegmentElement)
-					note.holdSegmentElement.remove();
-				note.noteElement = null;
-				note.simulHintElement = null;
-				note.holdSegmentElement = null;
-			}
-			
+			// 纯 GPU 合成层移动与缩放，0 Layout 重排、0 Paint 重绘
+			const nx = halfW + radius * note._cosA * ruler;
+			const ny = originY - radius * note._sinA * ruler;
+			note.noteElement.style.transform = `translate3d(${nx.toFixed(1)}px,${ny.toFixed(1)}px,0) translate(-50%,-50%) scale(${m.toFixed(4)})`;
+
 			if (note.simulHintElement) {
+				let minP = note.pos, maxP = note.pos, sCount = 0;
+				if (note.simul) {
+					for (let s = 0; s < note.simul.length; s++) {
+						const sn = note.simul[s];
+						if (!sn.processed) {
+							if (sCount === 0 || sn.pos < minP) minP = sn.pos;
+							if (sCount === 0 || sn.pos > maxP) maxP = sn.pos;
+							sCount++;
+						}
+					}
+				}
+				const radius2 = radius * 10;
+				const angle1 = (270 + 120 * maxP / laneDenom) * deg2rad;
+				const angle2 = (270 + 120 * minP / laneDenom) * deg2rad;
 				note.simulHintElement.setAttribute(
-					"d", 
-					`M${1250 + radius2 * Math.cos(angle1)},${1250 - radius2 * Math.sin(angle1)} A${radius2},${radius2},0,0,1,${1250 + radius2 * Math.cos(angle2)},${1250 - radius2 * Math.sin(angle2)}`
+					"d",
+					`M${(1250 + radius2 * Math.cos(angle1)).toFixed(1)},${(1250 - radius2 * Math.sin(angle1)).toFixed(1)} A${radius2.toFixed(1)},${radius2.toFixed(1)},0,0,1,${(1250 + radius2 * Math.cos(angle2)).toFixed(1)},${(1250 - radius2 * Math.sin(angle2)).toFixed(1)}`
 				);
 			}
-			
-			if (note.follows && note.holdSegmentElement) {
-				const perf = document.body.classList.contains("live-perf");
+		}
+		else if (note.noteElement) {
+			note.noteElement.remove();
+			if (note.simulHintElement)
+				note.simulHintElement.remove();
+			if (note.holdSegmentElement)
+				note.holdSegmentElement.remove();
+			note.noteElement = null;
+			note.simulHintElement = null;
+			note.holdSegmentElement = null;
+		}
+		
+		if (note.follows && note.holdSegmentElement) {
+			const perf = perfMode;
 				// 流畅模式：隔帧更新长条路径，并简化为两端点条带
 				if (perf && (holdPathFrame & 1) && note._holdPathCached) {
 					/* keep previous path */
@@ -1906,14 +1940,13 @@ function mainLoop(t1) {
 				note._holdPathCached = true;
 				}
 			}
-			if (!playMode && note.headTime <= nowTime && note.time > nowTime)
-				playHoldSE = true;
-			if (!playMode && note.time <= nowTime) {
-				addScore(note, isChallenge + 4);
-			}
-			else if (note.time + ((window.OfficialJudge && OfficialJudge.missAfterSec()) || 0.17) <= nowTime) 
-				addScore(note, 0, "SLOW");
+		if (!playMode && note.headTime <= nowTime && note.time > nowTime)
+			playHoldSE = true;
+		if (!playMode && note.time <= nowTime) {
+			addScore(note, isChallenge + 4);
 		}
+		else if (note.time + missLimit <= nowTime)
+			addScore(note, 0, "SLOW");
 	}
 	// 手动玩：按住长条时播 hold 循环音
 	if (playMode) {

@@ -350,8 +350,9 @@
 
 .detail-head {
   display: grid;
-  grid-template-columns: 108px 1fr;
+  grid-template-columns: 108px minmax(0, 1fr);
   gap: 12px;
+  align-items: start;
 }
 
 .detail-head img {
@@ -1077,7 +1078,12 @@ body.lobby-settings-open #menu .container.menu-theme {
     -webkit-overflow-scrolling: touch;
   }
   .detail-head {
-    grid-template-columns: 88px 1fr;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: start;
+  }
+  .detail-head img {
+    width: 88px;
+    height: 88px;
   }
   .lobby-stage {
     flex-wrap: wrap;

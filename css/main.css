@@ -70,7 +70,8 @@ body {
 	top: 50%;
 	width: 118%;
 	height: 118%;
-	transform: translate(-50%, -50%);
+	transform: translate3d(-50%, -50%, 0);
+	will-change: transform;
 	object-fit: cover;
 	filter: blur(18px) saturate(1.15) brightness(0.55);
 	opacity: 0.95;
@@ -377,11 +378,13 @@ body.has-video-bg #live_bg .live-bg-ring {
 }
 
 .note {
-	--multiplier: 1;
-	width: calc(28 * var(--multiplier) * var(--note-size) * var(--ruler));
-	height: calc(28 * var(--multiplier) * var(--note-size) * var(--ruler));
-	transform: translate(-50%, -50%);
 	position: fixed;
+	top: 0;
+	left: 0;
+	width: calc(28 * var(--note-size) * var(--ruler));
+	height: calc(28 * var(--note-size) * var(--ruler));
+	will-change: transform;
+	contain: layout style;
 }
 
 .note.note-img {
@@ -390,9 +393,10 @@ body.has-video-bg #live_bg .live-bg-ring {
 	background: transparent;
 }
 
+.note.note-img.hold-tail-note,
 .note.hold-tail-note {
-	width: calc(19 * var(--multiplier) * var(--note-size) * var(--ruler));
-	height: calc(19 * var(--multiplier) * var(--note-size) * var(--ruler));
+	width: calc(19 * var(--note-size) * var(--ruler));
+	height: calc(19 * var(--note-size) * var(--ruler));
 }
 
 #judgment.official-judge {
@@ -1584,11 +1588,8 @@ body.live-perf .mark.effect.official-hit img {
 	filter: brightness(1.25);
 }
 body.live-perf .note.note-img {
-	/* 用 transform 缩放，少改 width/height 触发布局 */
-	width: calc(28 * var(--note-size) * var(--ruler));
-	height: calc(28 * var(--note-size) * var(--ruler));
-	transform: translate(-50%, -50%) scale(var(--multiplier));
-	will-change: transform, top, left;
+	/* 全部音符已统一改用纯 GPU translate3d+scale，这里仅保留合成层提示 */
+	will-change: transform;
 }
 body.live-perf #hold_segments path {
 	fill: #fff6 !important;
