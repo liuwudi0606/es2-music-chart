@@ -1049,7 +1049,7 @@ let volSP = 0, ensSP = 0, vol = 0.2;
 let skills = [];
 let asTimeout = null;
 let ensemble = -Infinity;
-let offset = 0, songChartOffset = 0, hiSpeed = 1, numLanes = 0, noteSize = 1;
+let offset = 0, songChartOffset = 0, hiSpeed = 7, numLanes = 0, noteSize = 1;
 
 /** 曲目级偏移（秒）：nowTime = audioTime + offset + songChartOffset */
 window.setSongChartOffset = function (sec) {
@@ -2214,9 +2214,11 @@ $("#close_menu").on("click", function() {
 			syncStopTimeWithMedia();
 			const vs = activeVideoSource();
 			if (vs && vs.player) {
-				vs.player.seekTo(0);
-				vs.player.setVolume(+$("#volume").val());
-				vs.player.playVideo();
+				if (typeof vs.player.seekTo === "function") vs.player.seekTo(0);
+				try {
+					if (typeof vs.player.setVolume === "function") vs.player.setVolume(+$("#volume").val());
+				} catch (e) {}
+				if (typeof vs.player.playVideo === "function") vs.player.playVideo();
 				setTimeout(syncStopTimeWithMedia, 300);
 				setTimeout(syncStopTimeWithMedia, 1200);
 			}
@@ -2332,8 +2334,10 @@ $("#se_pack_preview").on("click", function () {
 
 $("#volume").on("input", function() {
 	setHitSEVolume(this.value);
-	if (VideoSource)
-		VideoSource.player.setVolume(this.value);
+	try {
+		if (VideoSource && VideoSource.player && typeof VideoSource.player.setVolume === "function")
+			VideoSource.player.setVolume(this.value);
+	} catch (e) {}
 });
 
 $(document).on("pointerdown keydown", function () {
@@ -2488,7 +2492,10 @@ $("*[data-storable]").each(function() {
 			window.localStorage.setItem("offset", "0");
 		}
 	}
-}).trigger("input").trigger("change").on("change", function() {
+}).each(function() {
+	try { $(this).trigger("input"); } catch (e) {}
+	try { $(this).trigger("change"); } catch (e) {}
+}).on("change", function() {
 	window.localStorage.setItem(this.id, this.value);
 	if (this.id === "perf_mode") syncLivePerfClass();
 });
