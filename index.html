@@ -1,7 +1,7 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-	<link rel="stylesheet" href="css/main.css?v=35">
+	<link rel="stylesheet" href="css/main.css?v=36">
 	<link rel="stylesheet" href="css/lobby.css?v=23">
 		<link rel="stylesheet" href="css/chart_editor.css?v=9">
 		<meta charset="utf-8">
@@ -498,12 +498,10 @@
 							<circle cx="1250" cy="1250" r="95" fill="black" />
 						</mask>
 					</defs>
-					<!-- WebKit/iPad：用属性 mask，style mask 常失效导致长条穿心 -->
 					<g mask="url(#main_region)">
-					
-					
 					</g>
 				</svg>
+				<canvas id="chart_overlay_canvas"></canvas>
 				<div id="note_container">
 				</div>
 				<div id="voltage">
@@ -983,6 +981,6 @@
 	<script src="js/chart_editor.js?v=12"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=48" defer></script>
+	<script src="js/esm.js?v=49" defer></script>
 	<script src="js/lobby.js?v=25" defer></script>
 </html>

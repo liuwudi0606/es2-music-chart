@@ -1352,11 +1352,15 @@ body.show-debug #fps {
 }
 
 #simul_guide, #hold_segments {
-	width: calc(250 * var(--ruler));
-	height: calc(250 * var(--ruler));
+	display: none !important;
+}
+
+#chart_overlay_canvas {
 	position: fixed;
-	top: calc(50% - 165 * var(--ruler));
-	left: calc(50% - 125 * var(--ruler));
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
 }
 
 /* ���� ����ӳ�У׼ ���� */
@@ -1570,11 +1574,16 @@ body.live-perf #line.judgment-arc img,
 body.live-perf #line.judgment-arc.ensemble img {
 	filter: none !important;
 }
-/* 动画被系统暂停时也不要长期留白环 */
-.mark.effect.official-hit.hit-done {
+/* 对象池空闲态：停掉全部子动画并隐藏，复用时零 DOM 增删 */
+.mark.effect.official-hit.hit-done,
+.mark.effect.official-hit.hit-idle {
 	opacity: 0 !important;
 	visibility: hidden !important;
 	pointer-events: none !important;
+	animation: none !important;
+}
+.mark.effect.official-hit.hit-idle * {
+	animation: none !important;
 }
 
 body.live-perf .mark.effect.official-hit {
@@ -1584,8 +1593,8 @@ body.live-perf .mark.effect.official-hit.hit-lite .hit-ring {
 	display: none;
 }
 body.live-perf .mark.effect.official-hit img {
-	mix-blend-mode: plus-lighter;
-	filter: brightness(1.25);
+	mix-blend-mode: normal;
+	filter: none;
 }
 body.live-perf .note.note-img {
 	/* 全部音符已统一改用纯 GPU translate3d+scale，这里仅保留合成层提示 */

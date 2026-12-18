@@ -28,6 +28,7 @@ window.onresize = function(e) {
 			|| document.webkitFullscreenElement || document.msFullscreenElement ? "ENABLED" : "DISABLED";
 	$("#fs").prop("data-translate", s).html(Globals.getTranslation(s, document.documentElement.lang));
 	if (typeof invalidateLanePadCache === "function") invalidateLanePadCache();
+	if (typeof syncOverlayCanvasSize === "function") syncOverlayCanvasSize();
 };
 
 let judgmentLine = $("#judgment_line").empty(),
@@ -678,22 +679,53 @@ function flashLanePad(position, count) {
 }
 
 const MAX_HIT_FX = 8;
+let _hitFxPool = [];
+let _hitFxCursor = 0;
+
+function ensureHitFxPool() {
+	if (_hitFxPool.length === MAX_HIT_FX) return _hitFxPool;
+	const layer = document.getElementById("hit_fx_layer");
+	const host = (layer && layer.appendChild) ? layer : (judgmentLine[0] || judgmentLine);
+	if (!host || !effectTemplate) return _hitFxPool;
+	while (_hitFxPool.length < MAX_HIT_FX) {
+		const el = effectTemplate.cloneNode(true);
+		el.classList.add("hit-idle");
+		if (host.appendChild) host.appendChild(el);
+		_hitFxPool.push({
+			el: el,
+			burst: el.querySelector(".hit-burst"),
+			ring: el.querySelector(".hit-ring"),
+			star: el.querySelector(".hit-star"),
+			raf: 0,
+			timer: 0
+		});
+	}
+	return _hitFxPool;
+}
 
 function sweepHitFxLayer() {
-	const host = document.getElementById("hit_fx_layer");
-	if (!host) return;
-	const now = performance.now();
-	Array.from(host.children).forEach(function (el) {
-		const born = +el.dataset.born || 0;
-		if (!born || now - born > 600) el.remove();
-	});
+	for (let i = 0; i < _hitFxPool.length; i++) {
+		const slot = _hitFxPool[i];
+		if (!slot) continue;
+		if (slot.raf) { cancelAnimationFrame(slot.raf); slot.raf = 0; }
+		if (slot.timer) { clearTimeout(slot.timer); slot.timer = 0; }
+		slot.el.classList.add("hit-idle");
+	}
 }
 
 function popTapEffect(position, count, effect) {
 	flashLanePad(position, count);
-	let a = effectTemplate.cloneNode(true);
-	a.dataset.born = String(performance.now());
-	// 优先用缓存的键位圆心，彻底避免按键瞬间触发 getBoundingClientRect 强制回流
+	const pool = ensureHitFxPool();
+	if (!pool.length) return;
+	const slot = pool[_hitFxCursor = (_hitFxCursor + 1) % pool.length];
+	const a = slot.el;
+	if (slot.raf) { cancelAnimationFrame(slot.raf); slot.raf = 0; }
+	if (slot.timer) { clearTimeout(slot.timer); slot.timer = 0; }
+
+	// 先切回空闲态停掉旧动画，复用现成 DOM 节点（零 cloneNode / appendChild / remove）
+	a.classList.remove("hit-tap", "hit-hold", "hit-flick", "hit-skill", "hit-lite", "hit-done");
+	a.classList.add("hit-idle");
+
 	const idx = lanePadIndex(position, count);
 	const pos = count > 1 && _cachedLanePadPos.length ? _cachedLanePadPos[idx] : null;
 	if (pos) {
@@ -704,48 +736,43 @@ function popTapEffect(position, count, effect) {
 		a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
 		a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
 	}
+
 	const kind = HIT_EFFECT_CLASS[effect] || "hit-tap";
 	a.classList.add(kind);
-	const burst = a.querySelector(".hit-burst");
-	if (burst) {
-		if (kind === "hit-hold") burst.src = "assets/official_fx/music_fx_hit_b.png";
-		else if (kind === "hit-skill") {
-			// SPP / 技能：用官解 ES 圈光，避免被当成普通 tap 或直接藏掉
-			burst.src = "assets/official_fx/music_es_notes_effect_circle.png";
-		}
-		else burst.src = "assets/official_fx/music_fx_hit_a.png";
-	}
-	const ring = a.querySelector(".hit-ring");
-	if (ring && kind === "hit-skill") ring.src = "assets/official_fx/music_es_notes_effect_light.png";
-	const star = a.querySelector(".hit-star");
-	if (star && kind === "hit-flick") star.src = "assets/official_fx/music_fx_five_star.png";
-	if (star && kind === "hit-skill") star.src = "assets/official_fx/music_effect_star.png";
 	const lite = document.body.classList.contains("live-perf");
 	if (lite) a.classList.add("hit-lite");
-	const layer = document.getElementById("hit_fx_layer");
-	const host = (layer && layer.appendChild) ? layer : (judgmentLine[0] || judgmentLine);
-	// 低电量/后台时 CSS 动画会停，白环叠住越按越大：限额 + 超时强制移除
-	sweepHitFxLayer();
-	while (host && host.childElementCount >= MAX_HIT_FX) {
-		const oldest = host.firstElementChild;
-		if (!oldest) break;
-		oldest.remove();
+
+	if (slot.burst) {
+		const bSrc = kind === "hit-hold"
+			? "assets/official_fx/music_fx_hit_b.png"
+			: (kind === "hit-skill"
+				? "assets/official_fx/music_es_notes_effect_circle.png"
+				: "assets/official_fx/music_fx_hit_a.png");
+		if (slot.burst.getAttribute("src") !== bSrc) slot.burst.setAttribute("src", bSrc);
 	}
-	if (host && host.appendChild) host.appendChild(a);
-	else if (judgmentLine && judgmentLine.append) judgmentLine.append(a);
-	let dead = false;
-	const kill = function () {
-		if (dead) return;
-		dead = true;
-		a.classList.add("hit-done");
-		a.style.opacity = "0";
-		a.style.visibility = "hidden";
-		a.style.pointerEvents = "none";
-		try { a.remove(); } catch (e) {}
-	};
-	a.addEventListener("animationend", kill, { once: true });
-	a.addEventListener("animationcancel", kill, { once: true });
-	setTimeout(kill, lite ? 300 : 480);
+	if (slot.ring && !lite) {
+		const rSrc = kind === "hit-skill"
+			? "assets/official_fx/music_es_notes_effect_light.png"
+			: "assets/official_fx/music_fx_ring_white.png";
+		if (slot.ring.getAttribute("src") !== rSrc) slot.ring.setAttribute("src", rSrc);
+	}
+	if (slot.star) {
+		const sSrc = kind === "hit-flick"
+			? "assets/official_fx/music_fx_five_star.png"
+			: (kind === "hit-skill"
+				? "assets/official_fx/music_effect_star.png"
+				: "assets/official_fx/music_fx_star.png");
+		if (slot.star.getAttribute("src") !== sSrc) slot.star.setAttribute("src", sSrc);
+	}
+
+	slot.raf = requestAnimationFrame(function () {
+		slot.raf = 0;
+		a.classList.remove("hit-idle");
+	});
+	slot.timer = setTimeout(function () {
+		slot.timer = 0;
+		a.classList.add("hit-idle");
+	}, lite ? 300 : 480);
 }
 
 const COMBO_DIGIT_BASE = "assets/official_notes/musicgame_combo_text_";
@@ -1120,6 +1147,112 @@ $(window).on("mouseup mouseleave", function(e) {
 });
 
 let bpmTimings = {}, notes = [], ensembleStart = -1, ensembleNote = -1, ensembleEnd = -1, tracks = {};
+let _activeNoteStart = 0;
+let _notePool = {};
+let _overlayCanvas = null, _overlayCtx = null, _overlayW = 0, _overlayH = 0, _overlayDpr = 1;
+
+function syncOverlayCanvasSize() {
+	if (!_overlayCanvas) _overlayCanvas = document.getElementById("chart_overlay_canvas");
+	if (!_overlayCanvas) return;
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	const w = Math.max(1, Math.round(window.innerWidth * dpr));
+	const h = Math.max(1, Math.round(window.innerHeight * dpr));
+	if (_overlayW !== w || _overlayH !== h || _overlayDpr !== dpr) {
+		_overlayCanvas.width = w;
+		_overlayCanvas.height = h;
+		_overlayW = w;
+		_overlayH = h;
+		_overlayDpr = dpr;
+		_overlayCtx = _overlayCanvas.getContext("2d");
+	}
+}
+
+function clearOverlayCanvas() {
+	if (_overlayCtx && _overlayW > 0 && _overlayH > 0) {
+		_overlayCtx.setTransform(1, 0, 0, 1, 0, 0);
+		_overlayCtx.clearRect(0, 0, _overlayW, _overlayH);
+	}
+}
+
+/** 硬件加速 Canvas 2D 绘制长条白带（与原 2500×2500 SVG 几何与拐角完全对齐，0 DOM 节点、0 字符串拼接） */
+function drawHoldOnCanvas(ctx, note, tt, laneDenom, deg2rad) {
+	const pathPts = note.followPath;
+	if (!pathPts || pathPts.length < 2) return;
+	const nPts = pathPts.length;
+	const params = [];
+	for (let k = 0; k < nPts; k++) {
+		const t = pathPts[k][0];
+		const p = pathPts[k][1];
+		const mRaw = multiplier(tt - t);
+		const m = mRaw < 1 / 3 ? 1 / 3 : (mRaw > 1 ? 1 : mRaw);
+		const d = 95 + 705 * (m - 1 / 3) * 1.5;
+		const r = 65 * noteSize * m;
+		const a = (270 + 120 * p / laneDenom) * deg2rad;
+		params.push({
+			m: m,
+			d: d,
+			r: r,
+			x: 1250 + d * Math.cos(a),
+			y: 1250 - d * Math.sin(a)
+		});
+	}
+	while (params.length > 2 && params[0].m >= 1 && params[1].m >= 1) params.shift();
+	while (params.length > 2 && params[params.length - 1].d <= 95.5 && params[params.length - 2].d <= 95.5) params.pop();
+	const l = params.length;
+	if (l < 2) return;
+
+	const segAng = new Array(l - 1);
+	for (let i = 0; i < l - 1; i++) {
+		segAng[i] = Math.atan2(params[i + 1].y - params[i].y, params[i + 1].x - params[i].x);
+	}
+
+	const HALF_PI = Math.PI * 0.5;
+	ctx.beginPath();
+	// 1. 左侧边：从头到尾
+	for (let i = 0; i < l - 1; i++) {
+		const a = segAng[i] - HALF_PI;
+		const ca = Math.cos(a), sa = Math.sin(a);
+		const p0 = params[i], p1 = params[i + 1];
+		if (i === 0) ctx.moveTo(p0.x + p0.r * ca, p0.y + p0.r * sa);
+		else ctx.lineTo(p0.x + p0.r * ca, p0.y + p0.r * sa);
+		ctx.lineTo(p1.x + p1.r * ca, p1.y + p1.r * sa);
+		if (i < l - 2) {
+			let diff = segAng[i + 1] - segAng[i];
+			while (diff <= -Math.PI) diff += Math.PI * 2;
+			while (diff > Math.PI) diff -= Math.PI * 2;
+			if (diff > 0.001) {
+				ctx.arc(p1.x, p1.y, p1.r, a, segAng[i + 1] - HALF_PI, false);
+			}
+		}
+	}
+	// 2. 尾端半圆帽
+	const last = params[l - 1];
+	const lastA = segAng[l - 2];
+	ctx.arc(last.x, last.y, last.r, lastA - HALF_PI, lastA + HALF_PI, false);
+
+	// 3. 右侧边：从尾回退到头
+	for (let i = l - 2; i >= 0; i--) {
+		const a = segAng[i] + HALF_PI;
+		const ca = Math.cos(a), sa = Math.sin(a);
+		const p0 = params[i], p1 = params[i + 1];
+		ctx.lineTo(p1.x + p1.r * ca, p1.y + p1.r * sa);
+		ctx.lineTo(p0.x + p0.r * ca, p0.y + p0.r * sa);
+		if (i > 0) {
+			let diff = segAng[i] - segAng[i - 1];
+			while (diff <= -Math.PI) diff += Math.PI * 2;
+			while (diff > Math.PI) diff -= Math.PI * 2;
+			if (diff < -0.001) {
+				ctx.arc(p0.x, p0.y, p0.r, a, segAng[i - 1] + HALF_PI, false);
+			}
+		}
+	}
+	// 4. 头端半圆帽
+	const first = params[0];
+	const firstA = segAng[0];
+	ctx.arc(first.x, first.y, first.r, firstA + HALF_PI, firstA - HALF_PI, false);
+	ctx.closePath();
+	ctx.fill();
+}
 let totalCombo = 0, totalCount = 0, totalSkills = 0, totalEnsemble = 0;
 let headCursor = -1, tailCursor = -1;
 let marks = [];
@@ -1213,9 +1346,10 @@ function findBestTapNote(lane, nowTime) {
 	let bestNear = null;
 	let bestNearDist = Infinity;
 	let bestNearTime = Infinity;
-	for (let i = 0; i < notes.length; i++) {
+	for (let i = _activeNoteStart; i < notes.length; i++) {
 		const note = notes[i];
 		if (note.processed) continue;
+		if (note.time - nowTime > 0.45) continue;
 		if (note.type !== 0 && note.type !== 3) continue;
 		const dist = Math.abs(note.pos - lane);
 		if (dist >= radius) continue;
@@ -1272,9 +1406,10 @@ function tryJudgeFlick(touch, nowTime) {
 	let best = null;
 	let bestTime = Infinity;
 	let bestDist = Infinity;
-	for (let i = 0; i < notes.length; i++) {
+	for (let i = _activeNoteStart; i < notes.length; i++) {
 		const note = notes[i];
 		if (note.processed || note.type !== 2) continue;
+		if (note.time - nowTime > 0.45) continue;
 		const dir = note.isUDFlick ? touch.flickY : touch.flickX;
 		if (!dir || note.flickDir != dir) continue;
 		if (!isLaneInFlickSpan(note.pos, touch, radius)) continue;
@@ -1336,9 +1471,10 @@ function tryInstantHoldEndJudge(touchId) {
 	const nowTime = chartNowTime();
 	const radius = laneHitRadius();
 	const opts = judgeOpts();
-	for (let i = 0; i < notes.length; i++) {
+	for (let i = _activeNoteStart; i < notes.length; i++) {
 		const note = notes[i];
 		if (note.processed || note.type !== 1) continue;
+		if (note.time - nowTime > 0.45) continue;
 		if (!isLaneSwept(note.pos, touch, radius)) continue;
 		const graded = OJ.gradeTap(nowTime - note.time, opts);
 		if (graded && graded.judgment >= 2)
@@ -1404,32 +1540,25 @@ function playNoteSE(note) {
 	} catch (e) {}
 }
 
-function detachNoteVisual(note) {
+function releaseNoteElement(note) {
 	const el = note.noteElement;
-	const hold = note.holdSegmentElement;
-	const simulList = note.simul && note.simul.length > 1 ? note.simul : null;
+	if (!el) return;
 	note.noteElement = null;
-	note.holdSegmentElement = null;
-	if (el) {
-		el.style.visibility = "hidden";
-		el.style.pointerEvents = "none";
+	el.style.visibility = "hidden";
+	el.style.transform = "translate3d(-9999px,-9999px,0)";
+	const key = el._poolKey;
+	if (key != null) {
+		if (!_notePool[key]) _notePool[key] = [];
+		_notePool[key].push(el);
+	} else {
+		try { el.remove(); } catch (e) {}
 	}
-	const cleanup = function () {
-		if (el) el.remove();
-		if (hold) hold.remove();
-		if (simulList) {
-			for (let i of simulList) {
-				if (i.simulHintElement) {
-					i.simulHintElement.remove();
-					i.simulHintElement = null;
-				}
-			}
-		}
-	};
-	if (document.body.classList.contains("live-perf"))
-		requestAnimationFrame(cleanup);
-	else
-		cleanup();
+}
+
+function detachNoteVisual(note) {
+	releaseNoteElement(note);
+	note.holdSegmentElement = null;
+	note.simulHintElement = null;
 }
 
 function addScore(note, judgment, fs) {
@@ -1625,10 +1754,7 @@ function startEnsembleSuccess() {
 		// 演出期间判定线也隐藏；结束前再提前恢复，留给后续键接近缓冲
 		$("#score, #voltage, #combo, #ens_marker, #menu_btn, #line, #judgment_line, #hit_fx_layer").addClass("hide-ui");
 		document.body.classList.add("ensemble-playing");
-		try {
-			const fx = document.getElementById("hit_fx_layer");
-			if (fx) fx.innerHTML = "";
-		} catch (e) {}
+		sweepHitFxLayer();
 	} else {
 		endEnsembleTime(false);
 	}
@@ -1661,11 +1787,21 @@ function popNote(note) {
 	else
 		noteIndex = (2 + note.isHoldHead) + 7 * 0;
 
-	const el = noteTemplates[noteIndex].cloneNode(true);
-	// 仅对普通长条尾端/中间节点（type == 1）做小圆差分；长条尾接 Flick（type == 2）保持正常大小
-	if (note.follows && note.type == 1 && !note.isHoldHead)
-		el.classList.add("hold-tail-note");
-	noteContainer.prepend(note.noteElement = el);
+	const isTail = !!(note.follows && note.type == 1 && !note.isHoldHead);
+	const key = noteIndex + (isTail ? "_t" : "");
+	const bucket = _notePool[key];
+	let el = bucket && bucket.length ? bucket.pop() : null;
+	if (!el) {
+		el = noteTemplates[noteIndex].cloneNode(true);
+		// 仅对普通长条尾端/中间节点（type == 1）做小圆差分；长条尾接 Flick（type == 2）保持正常大小
+		if (isTail) el.classList.add("hold-tail-note");
+		el._poolKey = key;
+		const host = noteContainer[0];
+		if (host) host.appendChild(el);
+		else noteContainer.append(el);
+	}
+	el.style.visibility = "visible";
+	note.noteElement = el;
 }
 
 function multiplier(x) {
@@ -1737,14 +1873,9 @@ function mainLoop(t1) {
 	}
 
 	const leadTime = 5 / hiSpeed;
-	for (let headCursor = 0; headCursor < notes.length; headCursor++) {
-		const hn = notes[headCursor];
-		if (hn.processed || !hn.follows || hn.holdSegmentElement) continue;
-		if (hn.headScrollTime - leadTime <= trackTime[hn.group]) {
-			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-			w.setAttribute("fill", "#fff9");
-			holdSegments.prepend(hn.holdSegmentElement = w);
-		}
+	// 推进单调活跃游标，跳过整曲前半段已判完的音符
+	while (_activeNoteStart < notes.length && notes[_activeNoteStart].processed) {
+		_activeNoteStart++;
 	}
 
 	if (playMode) {
@@ -1762,9 +1893,10 @@ function mainLoop(t1) {
 			}
 			if (touch.phase >= 1) {
 				tryJudgeFlick(touch, nowTime);
-				for (let i = 0; i < notes.length; i++) {
+				for (let i = _activeNoteStart; i < notes.length; i++) {
 					let note = notes[i];
 					if (note.processed || note.type != 1) continue;
+					if (note.time - nowTime > 0.45) continue;
 					if (!isLaneSwept(note.pos, touch, radius)) continue;
 					let timeDiff = nowTime - note.time;
 					const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, opts) : null;
@@ -1792,17 +1924,22 @@ function mainLoop(t1) {
 	const originY = window.innerHeight * 0.5 - 40 * ruler;
 	const laneDenom = Math.max(1, numLanes - 1);
 	const deg2rad = Math.PI / 180;
-	const perfMode = document.body.classList.contains("live-perf");
 	const missLimit = (window.OfficialJudge && OfficialJudge.missAfterSec()) || 0.17;
 
-	for (let i = notes.length - 1; i >= 0; i--) {
+	syncOverlayCanvasSize();
+	const drawHolds = [];
+	const drawSimuls = [];
+	const simulDrawn = new Set();
+
+	for (let i = notes.length - 1; i >= _activeNoteStart; i--) {
 		let note = notes[i];
 		if (note.processed) continue;
 
 		const tt = trackTime[note.group];
 		const isVisible = note.scrollTime - leadTime <= tt;
+		const holdVisible = !!(note.follows && note.headScrollTime - leadTime <= tt);
 		// 未出场且无长条可见段：直接跳过，避免对整首 1200+ 音符做三角函数与数组分配
-		if (!isVisible && !note.noteElement && !note.holdSegmentElement) continue;
+		if (!isVisible && !holdVisible && !note.noteElement) continue;
 
 		if (isVisible) {
 			let m = multiplier(tt - note.scrollTime);
@@ -1817,129 +1954,36 @@ function mainLoop(t1) {
 
 			if (!note.noteElement) {
 				popNote(note);
-				if (note.simul && note.simul.length > 1 && !note.simulHintElement) {
-					let activeSimul = 0;
-					for (let s = 0; s < note.simul.length; s++) {
-						if (!note.simul[s].processed) activeSimul++;
-					}
-					if (activeSimul > 1) {
-						let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-						w.setAttribute("stroke", "#fff");
-						w.setAttribute("stroke-width", "8");
-						w.setAttribute("fill", "#fff0");
-						note.simulHintElement = w;
-						simulHints.prepend(w);
-					}
-				}
 			}
 			// 纯 GPU 合成层移动与缩放，0 Layout 重排、0 Paint 重绘
 			const nx = halfW + radius * note._cosA * ruler;
 			const ny = originY - radius * note._sinA * ruler;
 			note.noteElement.style.transform = `translate3d(${nx.toFixed(1)}px,${ny.toFixed(1)}px,0) translate(-50%,-50%) scale(${m.toFixed(4)})`;
 
-			if (note.simulHintElement) {
+			if (note.simul && note.simul.length > 1 && !simulDrawn.has(note.simul)) {
+				simulDrawn.add(note.simul);
 				let minP = note.pos, maxP = note.pos, sCount = 0;
-				if (note.simul) {
-					for (let s = 0; s < note.simul.length; s++) {
-						const sn = note.simul[s];
-						if (!sn.processed) {
-							if (sCount === 0 || sn.pos < minP) minP = sn.pos;
-							if (sCount === 0 || sn.pos > maxP) maxP = sn.pos;
-							sCount++;
-						}
+				for (let s = 0; s < note.simul.length; s++) {
+					const sn = note.simul[s];
+					if (!sn.processed) {
+						if (sCount === 0 || sn.pos < minP) minP = sn.pos;
+						if (sCount === 0 || sn.pos > maxP) maxP = sn.pos;
+						sCount++;
 					}
 				}
-				const radius2 = radius * 10;
-				const angle1 = (270 + 120 * maxP / laneDenom) * deg2rad;
-				const angle2 = (270 + 120 * minP / laneDenom) * deg2rad;
-				note.simulHintElement.setAttribute(
-					"d",
-					`M${(1250 + radius2 * Math.cos(angle1)).toFixed(1)},${(1250 - radius2 * Math.sin(angle1)).toFixed(1)} A${radius2.toFixed(1)},${radius2.toFixed(1)},0,0,1,${(1250 + radius2 * Math.cos(angle2)).toFixed(1)},${(1250 - radius2 * Math.sin(angle2)).toFixed(1)}`
-				);
+				if (sCount > 1) {
+					drawSimuls.push({ radius2: radius * 10, minP: minP, maxP: maxP });
+				}
 			}
 		}
 		else if (note.noteElement) {
-			note.noteElement.remove();
-			if (note.simulHintElement)
-				note.simulHintElement.remove();
-			if (note.holdSegmentElement)
-				note.holdSegmentElement.remove();
-			note.noteElement = null;
-			note.simulHintElement = null;
-			note.holdSegmentElement = null;
+			releaseNoteElement(note);
 		}
-		
-		if (note.follows && note.holdSegmentElement) {
-			const perf = perfMode;
-				// 流畅模式：隔帧更新长条路径，并简化为两端点条带
-				if (perf && (holdPathFrame & 1) && note._holdPathCached) {
-					/* keep previous path */
-				} else {
-				let command1 = "", command2 = "", l = note.followPath.length;
-				let pathPts = note.followPath;
-				if (perf && l > 2) {
-					pathPts = [note.followPath[0], note.followPath[l - 1]];
-					l = 2;
-				}
-				let params = pathPts.map(function([t, p]) {
-					let mRaw = multiplier(trackTime[note.group] - t);
-					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
-					let m = Math.max(1 / 3, Math.min(1, mRaw));
-					// 简洁白色半透明条：纯线性透视，不加额外渐变与变形特效
-					let d = 95 + 705 * (m - 1 / 3) * 1.5,
-						r = 65 * noteSize * m,
-						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
-						x = 1250 + d * Math.cos(a),
-						y = 1250 - d * Math.sin(a);
-					return {t, p, m, mRaw, d, r, a, x, y};
-				});
-				// 去掉贴在判定线外/出生圆内的零长度段
-				while (params.length > 2 && params[0].m >= 1 && params[1].m >= 1)
-					params.shift();
-				while (params.length > 2 && params[params.length - 1].d <= 95.5 && params[params.length - 2].d <= 95.5)
-					params.pop();
-				l = params.length;
-				if (l < 2) {
-					note.holdSegmentElement.setAttribute("d", "");
-				} else {
-				let movingAngles = params.slice(0, -1).map((n, i) => Math.atan2(n.y - params[i + 1].y, params[i + 1].x - n.x));
-				for (let i = 0; i < l - 1; i++) {
-					let dx = params[i].r * Math.cos(movingAngles[i] + Math.PI / 2),
-						dy = params[i].r * -Math.sin(movingAngles[i] + Math.PI / 2),
-						dx2 = params[i + 1].r * Math.cos(movingAngles[i] + Math.PI / 2),
-						dy2 = params[i + 1].r * -Math.sin(movingAngles[i] + Math.PI / 2);
-					if (i == 0) {
-						command1 = `M${params[i].x + dx},${params[i].y + dy}`;
-						command2 = `L${params[i].x - dx},${params[i].y - dy} A${params[i].r},${params[i].r},0,0,1,${params[i].x + dx},${params[i].y + dy} Z`;
-					}
-					if (i != l - 2 && movingAngles[i] != movingAngles[i + 1]) {
-						let dir = movingAngles[i + 1] - movingAngles[i];
-						while (dir < 0)
-							dir += Math.PI * 2;
-						if (dir < Math.PI) {		// Left turn
-							let newRadius = params[i + 1].r / Math.cos(dir / 2);
-							command1 += ` L${params[i + 1].x + newRadius * Math.cos(movingAngles[i] + (Math.PI + dir) / 2)},${params[i + 1].y - newRadius * Math.sin(movingAngles[i] + (Math.PI + dir) / 2)}`;
-							command2 = `L${params[i + 1].x + params[i + 1].r * Math.cos(movingAngles[i + 1] - Math.PI / 2)},${params[i + 1].y - params[i + 1].r * Math.sin(movingAngles[i + 1] - Math.PI / 2)} A${params[i + 1].r},${params[i + 1].r},0,0,1,${params[i + 1].x - dx2},${params[i + 1].y - dy2} ` + command2;
-						}
-						else {					// Right turn
-							dir = Math.PI * 2 - dir;
-							let newRadius = params[i + 1].r / Math.cos(dir / 2);
-							command1 += ` L${params[i + 1].x + dx2},${params[i + 1].y + dy2} A${params[i + 1].r},${params[i + 1].r},0,0,1,${params[i + 1].x + params[i + 1].r * Math.cos(movingAngles[i + 1] + Math.PI / 2)},${params[i + 1].y - params[i + 1].r * Math.sin(movingAngles[i + 1] + Math.PI / 2)}`;
-							command2 = `L${params[i + 1].x + newRadius * Math.cos(movingAngles[i] - (Math.PI + dir) / 2)},${params[i + 1].y - newRadius * Math.sin(movingAngles[i] - (Math.PI + dir) / 2)} ` + command2;						
-						}
-					}
-					else {
-						command1 += ` L${params[i + 1].x + dx2},${params[i + 1].y + dy2}`;
-						command2 = `L${params[i + 1].x - dx2},${params[i + 1].y - dy2} ` + command2;
-						if (i == l - 2)
-							command1 += ` A${params[i + 1].r},${params[i + 1].r},0,0,1,${params[i + 1].x - dx2},${params[i + 1].y - dy2} `;
-					}
-				}
-				note.holdSegmentElement.setAttribute("d", command1 + command2);
-				}
-				note._holdPathCached = true;
-				}
-			}
+
+		if (holdVisible) {
+			drawHolds.push({ note: note, tt: tt });
+		}
+
 		if (!playMode && note.headTime <= nowTime && note.time > nowTime)
 			playHoldSE = true;
 		if (!playMode && note.time <= nowTime) {
@@ -1948,15 +1992,52 @@ function mainLoop(t1) {
 		else if (note.time + missLimit <= nowTime)
 			addScore(note, 0, "SLOW");
 	}
+
+	// 单次硬件加速 Canvas 2D 绘制全部长条白带与同时押白弧线（取代 2500×2500 带 mask 的大 SVG）
+	if (_overlayCtx) {
+		const ctx = _overlayCtx;
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, _overlayW, _overlayH);
+		if (drawHolds.length || drawSimuls.length) {
+			const s = (ruler / 10) * _overlayDpr;
+			ctx.setTransform(s, 0, 0, s, (halfW - 125 * ruler) * _overlayDpr, (originY - 125 * ruler) * _overlayDpr);
+			if (drawSimuls.length) {
+				ctx.strokeStyle = "#ffffff";
+				ctx.lineWidth = 8;
+				ctx.lineCap = "round";
+				for (let k = 0; k < drawSimuls.length; k++) {
+					const sm = drawSimuls[k];
+					const angle1 = (270 + 120 * sm.maxP / laneDenom) * deg2rad;
+					const angle2 = (270 + 120 * sm.minP / laneDenom) * deg2rad;
+					ctx.beginPath();
+					ctx.arc(1250, 1250, sm.radius2, -angle1, -angle2, false);
+					ctx.stroke();
+				}
+			}
+			if (drawHolds.length) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.arc(1250, 1250, 800, 0, Math.PI * 2, false);
+				ctx.arc(1250, 1250, 95, 0, Math.PI * 2, true);
+				ctx.clip();
+				ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+				for (let k = 0; k < drawHolds.length; k++) {
+					drawHoldOnCanvas(ctx, drawHolds[k].note, drawHolds[k].tt, laneDenom, deg2rad);
+				}
+				ctx.restore();
+			}
+		}
+	}
 	// 手动玩：按住长条时播 hold 循环音
 	if (playMode) {
 		for (let x in touches) {
 			const touch = touches[x];
 			if (!touch || touch.phase >= 2) continue;
-			for (let i = 0; i < notes.length; i++) {
+			for (let i = _activeNoteStart; i < notes.length; i++) {
 				const note = notes[i];
 				if (note.processed) continue;
 				if (note.headTime >= note.time) continue;
+				if (note.headTime > nowTime) continue;
 				if (Math.abs(note.pos - touch.newLane) < 1.05 && note.headTime <= nowTime && note.time > nowTime) {
 					playHoldSE = true;
 					break;
@@ -2103,6 +2184,7 @@ function stopLoop(manual) {
 
 function applyPlayerState(state) {
 	notes = state.notes;
+	_activeNoteStart = 0;
 	tracks = state.tracks || { "0": [] };
 	stopTime = state.stopTime;
 	chartStopTime = state.stopTime;
@@ -2127,6 +2209,9 @@ function applyPlayerState(state) {
 
 function readChart() {
 	noteContainer.empty();
+	_notePool = {};
+	_activeNoteStart = 0;
+	clearOverlayCanvas();
 	simulHints.empty();
 	holdSegments.empty();
 	touches = {};
