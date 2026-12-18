@@ -978,13 +978,15 @@ function laneFromClient(x, y) {
 
 function beginTouch(id, x, y) {
 	resumeSeCtx();
+	const lane = laneFromClient(x, y);
 	touches[id] = {
 		x: x,
 		y: y,
 		_refX: x,
 		_refY: y,
-		oldLane: -1,
-		newLane: laneFromClient(x, y),
+		anchorLane: lane,
+		oldLane: lane,
+		newLane: lane,
 		flickX: 0,
 		flickY: 0,
 		flickXSize: 0,
@@ -997,22 +999,31 @@ function beginTouch(id, x, y) {
 
 function updateTouch(id, x, y, ended) {
 	if (!touches[id]) return;
-	let _oldFlickX = touches[id].flickX,
-		_oldFlickY = touches[id].flickY;
-	touches[id].oldLane = touches[id].newLane;
-	touches[id].newLane = laneFromClient(x, y);
-	touches[id].flickX = signWithThreshold(x - touches[id]._refX, 2 * ruler);
-	touches[id].flickY = signWithThreshold(y - touches[id]._refY, 2 * ruler);
-	touches[id].flickXSize = Math.abs(x - touches[id]._refX);
-	touches[id].flickYSize = Math.abs(y - touches[id]._refY);
-	touches[id].x = x;
-	touches[id].y = y;
-	if (_oldFlickX != touches[id].flickX && _oldFlickX != 0) touches[id]._refX = touches[id].x;
-	if (_oldFlickY != touches[id].flickY && _oldFlickY != 0) touches[id]._refY = touches[id].y;
-	if (touches[id].phase == 0 && ended)
-		touches[id].phase = 3;
+	const t = touches[id];
+	let _oldFlickX = t.flickX,
+		_oldFlickY = t.flickY;
+	t.oldLane = t.newLane;
+	t.newLane = laneFromClient(x, y);
+	t.flickX = signWithThreshold(x - t._refX, 1.5 * ruler);
+	t.flickY = signWithThreshold(y - t._refY, 1.5 * ruler);
+	t.flickXSize = Math.abs(x - t._refX);
+	t.flickYSize = Math.abs(y - t._refY);
+	t.x = x;
+	t.y = y;
+	if (_oldFlickX != t.flickX && _oldFlickX != 0) {
+		t._refX = t.x;
+		t.anchorLane = t.oldLane;
+	}
+	if (_oldFlickY != t.flickY && _oldFlickY != 0) {
+		t._refY = t.y;
+		t.anchorLane = t.oldLane;
+	}
+	if (t.phase == 0 && ended)
+		t.phase = 3;
 	else
-		touches[id].phase = 1 + (ended ? 1 : 0);
+		t.phase = 1 + (ended ? 1 : 0);
+	tryInstantFlickJudge(id);
+	if (ended) tryInstantHoldEndJudge(id);
 }
 
 function signWithThreshold(value, threshold) {
@@ -1130,31 +1141,142 @@ function setComboVisible(on) {
 	else el.classList.remove("combo-visible");
 }
 
-/** 按下瞬间立刻判键，避免等下一帧 mainLoop 导致「点到了却没判定」 */
-function tryInstantTapJudge(touchId) {
-	if (!playMode || !touches[touchId]) return;
-	const touch = touches[touchId];
-	if (touch.phase !== 0 && touch.phase !== 3) return;
-	const nowTime = chartNowTime();
+/**
+ * 单键（Tap / Hold 头 / SPP）选键：
+ * 1) 若正对轨道（laneDist <= 0.55）有窗内候选，优先命中其中最早的音符（防邻轨抢键、防纵连跳键）；
+ * 2) 否则在容错半径（laneHitRadius）内按轨道距离最近、再按时间最早命中。
+ */
+function findBestTapNote(lane, nowTime) {
 	const OJ = window.OfficialJudge;
-	let consumed = false;
+	const radius = laneHitRadius();
+	const opts = judgeOpts();
+	let bestDirect = null;
+	let bestDirectTime = Infinity;
+	let bestDirectDist = Infinity;
+	let bestNear = null;
+	let bestNearDist = Infinity;
+	let bestNearTime = Infinity;
 	for (let i = 0; i < notes.length; i++) {
 		const note = notes[i];
 		if (note.processed) continue;
 		if (note.type !== 0 && note.type !== 3) continue;
-		if (Math.abs(note.pos - touch.newLane) >= laneHitRadius()) continue;
+		const dist = Math.abs(note.pos - lane);
+		if (dist >= radius) continue;
 		const timeDiff = nowTime - note.time;
-		const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
-		if (!graded) {
-			const bad = OJ && OJ.TAP ? OJ.TAP.bad : 0.17;
-			if (Math.abs(timeDiff) <= bad) consumed = true;
-			continue;
+		const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, opts) : null;
+		if (!graded) continue;
+		if (dist <= 0.55) {
+			if (note.time < bestDirectTime - 1e-4 || (Math.abs(note.time - bestDirectTime) <= 1e-4 && dist < bestDirectDist)) {
+				bestDirect = { note, graded };
+				bestDirectTime = note.time;
+				bestDirectDist = dist;
+			}
+		} else if (!bestDirect) {
+			if (dist < bestNearDist - 1e-4 || (Math.abs(dist - bestNearDist) <= 1e-4 && note.time < bestNearTime)) {
+				bestNear = { note, graded };
+				bestNearDist = dist;
+				bestNearTime = note.time;
+			}
 		}
-		addScore(note, graded.judgment, graded.fs);
-		consumed = true;
-		break;
 	}
-	if (consumed) touch._instantJudged = true;
+	return bestDirect || bestNear;
+}
+
+/** 手指本帧轨迹（oldLane -> newLane）是否扫过音符轨道 */
+function isLaneSwept(notePos, touch, radius) {
+	const a = touch.oldLane >= 0 ? touch.oldLane : touch.newLane;
+	const b = touch.newLane;
+	const lo = Math.min(a, b) - radius;
+	const hi = Math.max(a, b) + radius;
+	return notePos >= lo && notePos <= hi;
+}
+
+/** Flick 划动覆盖区（起点 anchorLane -> oldLane -> newLane）是否经过音符轨道 */
+function isLaneInFlickSpan(notePos, touch, radius) {
+	const a = typeof touch.anchorLane === "number" ? touch.anchorLane : touch.newLane;
+	const b = touch.oldLane >= 0 ? touch.oldLane : touch.newLane;
+	const c = touch.newLane;
+	const lo = Math.min(a, b, c) - radius;
+	const hi = Math.max(a, b, c) + radius;
+	return notePos >= lo && notePos <= hi;
+}
+
+/** 统一 Flick 判定：支持快扫、降低提前划动阈值、覆盖整段划动轨道、优先命中最早最近音符 */
+function tryJudgeFlick(touch, nowTime) {
+	const OJ = window.OfficialJudge;
+	if (!OJ || !OJ.gradeFlick) return false;
+	const radius = laneHitRadius();
+	const opts = judgeOpts();
+	const earlyMinDist = 2.5 * ruler;
+	let best = null;
+	let bestTime = Infinity;
+	let bestDist = Infinity;
+	for (let i = 0; i < notes.length; i++) {
+		const note = notes[i];
+		if (note.processed || note.type !== 2) continue;
+		const dir = note.isUDFlick ? touch.flickY : touch.flickX;
+		if (!dir || note.flickDir != dir) continue;
+		if (!isLaneInFlickSpan(note.pos, touch, radius)) continue;
+		const timeDiff = nowTime - note.time;
+		const flickSize = note.isUDFlick ? touch.flickYSize : touch.flickXSize;
+		if (flickSize <= earlyMinDist && timeDiff < 0) continue;
+		const graded = OJ.gradeFlick(timeDiff, opts);
+		if (!graded) continue;
+		const anchor = typeof touch.anchorLane === "number" ? touch.anchorLane : touch.newLane;
+		const dist = Math.min(Math.abs(note.pos - anchor), Math.abs(note.pos - touch.newLane));
+		if (note.time < bestTime - 1e-4 || (Math.abs(note.time - bestTime) <= 1e-4 && dist < bestDist)) {
+			best = { note, graded };
+			bestTime = note.time;
+			bestDist = dist;
+		}
+	}
+	if (!best) return false;
+	addScore(best.note, best.graded.judgment, best.graded.fs);
+	touch._refX = touch.x;
+	touch._refY = touch.y;
+	touch.anchorLane = touch.newLane;
+	touch.flickX = 0;
+	touch.flickY = 0;
+	touch.flickXSize = 0;
+	touch.flickYSize = 0;
+	return true;
+}
+
+/** 按下瞬间立刻判单键，避免等下一帧 mainLoop 导致「点到了却没判定」 */
+function tryInstantTapJudge(touchId) {
+	if (!playMode || !touches[touchId]) return;
+	const touch = touches[touchId];
+	if (touch.phase !== 0 && touch.phase !== 3) return;
+	const hit = findBestTapNote(touch.newLane, chartNowTime());
+	if (hit) {
+		addScore(hit.note, hit.graded.judgment, hit.graded.fs);
+		touch._instantJudged = true;
+	}
+}
+
+/** 划动 / 抬手瞬间立刻判 Flick，避免同帧快扫或掉帧吞滑键 */
+function tryInstantFlickJudge(touchId) {
+	if (!playMode || !touches[touchId]) return;
+	tryJudgeFlick(touches[touchId], chartNowTime());
+}
+
+/** 抬手瞬间立刻判滑条尾端，避免掉帧导致尾判漏掉 */
+function tryInstantHoldEndJudge(touchId) {
+	if (!playMode || !touches[touchId]) return;
+	const touch = touches[touchId];
+	const OJ = window.OfficialJudge;
+	if (!OJ || !OJ.gradeTap) return;
+	const nowTime = chartNowTime();
+	const radius = laneHitRadius();
+	const opts = judgeOpts();
+	for (let i = 0; i < notes.length; i++) {
+		const note = notes[i];
+		if (note.processed || note.type !== 1) continue;
+		if (!isLaneSwept(note.pos, touch, radius)) continue;
+		const graded = OJ.gradeTap(nowTime - note.time, opts);
+		if (graded && graded.judgment >= 2)
+			addScore(note, graded.judgment, graded.fs);
+	}
 }
 let stopTime = 0;
 /** 谱面自身结束时刻（未按 BGM 拉长前）；Easy 等短谱会早于歌曲 */
@@ -1534,64 +1656,34 @@ function mainLoop(t1) {
 	}
 
 	if (playMode) {
+		const OJ = window.OfficialJudge;
+		const radius = laneHitRadius();
+		const opts = judgeOpts();
 		for (let x in touches) {
 			let touch = touches[x];
-			let hasFlickOrTap = false;
-			for (let i = 0; i < notes.length; i++) {
-				let note = notes[i];
-				if (note.processed)
-					continue;
-
-				let timeDiff = nowTime - note.time;
-				let isOnLaneNormal = Math.abs(note.pos - touch.newLane) < laneHitRadius(),
-					isOnLaneFlick = Math.abs(note.pos - touch.newLane) < laneHitRadius();
-				const OJ = window.OfficialJudge;
-				if (touch.phase == 0 || touch.phase == 3) {
-					if (touch._instantJudged) continue;
-					if (isOnLaneNormal) {
-						if (note.type == 0 || note.type == 3) {
-							if (hasFlickOrTap) continue;
-							const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
-							if (graded) {
-								addScore(note, graded.judgment, graded.fs);
-								hasFlickOrTap = true;
-							} else if (Math.abs(timeDiff) <= (OJ && OJ.TAP ? OJ.TAP.bad : 0.17)) {
-								hasFlickOrTap = true;
-							}
-						}
-					}
+			if ((touch.phase == 0 || touch.phase == 3) && !touch._instantJudged) {
+				const hit = findBestTapNote(touch.newLane, nowTime);
+				if (hit) {
+					addScore(hit.note, hit.graded.judgment, hit.graded.fs);
+					touch._instantJudged = true;
 				}
-				else {
-					if (note.type == 2 && isOnLaneFlick && note.flickDir == (note.isUDFlick ? touch.flickY : touch.flickX)) {
-						if (hasFlickOrTap) continue;
-						const flickSize = note.isUDFlick ? touch.flickYSize : touch.flickXSize;
-						if (flickSize <= 10 * ruler && timeDiff < 0) continue;
-
-						if (timeDiff < -0.1 || timeDiff >= -0.1) {
-							touch._refX = touch.x;
-							touch._refY = touch.y;
-						}
-
-						const graded =
-							OJ && OJ.gradeFlick
-								? OJ.gradeFlick(timeDiff, judgeOpts())
-								: null;
-						if (graded) {
+			}
+			if (touch.phase >= 1) {
+				tryJudgeFlick(touch, nowTime);
+				for (let i = 0; i < notes.length; i++) {
+					let note = notes[i];
+					if (note.processed || note.type != 1) continue;
+					if (!isLaneSwept(note.pos, touch, radius)) continue;
+					let timeDiff = nowTime - note.time;
+					const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, opts) : null;
+					if (touch.phase == 2 || touch.phase == 3) {
+						if (graded && graded.judgment >= 2)
 							addScore(note, graded.judgment, graded.fs);
-							hasFlickOrTap = true;
-						}
-					}
-					else if (note.type == 1 && isOnLaneNormal) {
-						const graded = OJ && OJ.gradeTap ? OJ.gradeTap(timeDiff, judgeOpts()) : null;
-						if (touch.phase == 2) {
-							if (graded && graded.judgment >= 2)
-								addScore(note, graded.judgment, graded.fs);
-						} else if (touch.phase == 1) {
-							if (timeDiff >= 0 && graded)
-								addScore(note, graded.judgment, graded.fs);
-							else if (timeDiff > (OJ && OJ.TAP ? OJ.TAP.good : 0.12))
-								addScore(note, 1, "SLOW");
-						}
+					} else if (touch.phase == 1) {
+						if (timeDiff >= 0 && graded)
+							addScore(note, graded.judgment, graded.fs);
+						else if (timeDiff > (OJ && OJ.TAP ? OJ.TAP.good : 0.12))
+							addScore(note, 1, "SLOW");
 					}
 				}
 			}
@@ -1670,7 +1762,7 @@ function mainLoop(t1) {
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
 					// 简洁白色半透明条：纯线性透视，不加额外渐变与变形特效
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
-						r = 56 * noteSize * m,
+						r = 65 * noteSize * m,
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
 						x = 1250 + d * Math.cos(a),
 						y = 1250 - d * Math.sin(a);

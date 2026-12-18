@@ -387,8 +387,8 @@ body.has-video-bg #live_bg .live-bg-ring {
 }
 
 .note.hold-tail-note {
-	width: calc(21 * var(--multiplier) * var(--note-size) * var(--ruler));
-	height: calc(21 * var(--multiplier) * var(--note-size) * var(--ruler));
+	width: calc(19 * var(--multiplier) * var(--note-size) * var(--ruler));
+	height: calc(19 * var(--multiplier) * var(--note-size) * var(--ruler));
 }
 
 #judgment.official-judge {
