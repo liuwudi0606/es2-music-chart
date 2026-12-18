@@ -102,17 +102,17 @@ const JUDGE_LINE_STYLES = {
 	},
 	april2020: {
 		label: "April 2020",
-		arc: "assets/official_notes/judgment_arc_default.png",
-		arcEstime: "assets/official_notes/judgment_arc_default_estime.png",
-		pad: "assets/official_notes/musicgame_main_judgment_lane_a.png",
+		arc: "assets/official_notes/judgment_arc_april2020.png",
+		arcEstime: "assets/official_notes/judgment_arc_april2020_estime.png",
+		pad: "assets/official_notes/judgment_lane_april2020.png",
 		padEstime: "assets/official_notes/judgment_lane_estime.png",
 		preview: "assets/official_notes/line_preview_April2020.png"
 	},
 	april2022: {
 		label: "April 2022",
-		arc: "assets/official_notes/judgment_arc_b_bright.png",
-		arcEstime: "assets/official_notes/judgment_arc_b_bright_estime.png",
-		pad: "assets/official_notes/musicgame_main_judgment_lane_b.png",
+		arc: "assets/official_notes/judgment_arc_april2022.png",
+		arcEstime: "assets/official_notes/judgment_arc_april2022_estime.png",
+		pad: "assets/official_notes/judgment_lane_april2022.png",
 		padEstime: "assets/official_notes/judgment_lane_b_estime.png",
 		preview: "assets/official_notes/line_preview_April2022.png"
 	}
