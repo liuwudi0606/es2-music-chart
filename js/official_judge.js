@@ -20,16 +20,16 @@
 		bad: 0.17
 	};
 
-	/** Flick：官方另有 NoteJudgeTime*；在无内存值前沿用原播放器不对称窗并插入 Amazing */
+	/** Flick：早判外沿对齐 TAP.bad（±170ms），避免高难 16 分连续滑键跨拍提前吃成 FAST BAD 断连 */
 	const FLICK = {
 		amazing: 0.033,
-		perfectEarly: 0.1,
+		perfectEarly: 0.075,
 		perfectLate: 0.075,
-		greatEarly: 0.17,
+		greatEarly: 0.11,
 		greatLate: 0.11,
-		goodEarly: 0.24,
+		goodEarly: 0.14,
 		goodLate: 0.155,
-		badEarly: 0.34
+		badEarly: 0.17
 	};
 
 	function fsOf(timeDiff) {

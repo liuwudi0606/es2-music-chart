@@ -2,9 +2,25 @@ function _local(tag) {
 	let loading = false, wasPlaying = false, suppressAlert = false;
 	let loadedFile = "";
 	let playerDOM = document.getElementById(tag);
+	let lastMediaTime = 0, lastMediaStamp = 0;
 	let player = {
 		getCurrentTime() {
-			return playerDOM.currentTime || 0;
+			const raw = playerDOM.currentTime || 0;
+			if (playerDOM.paused || playerDOM.ended || !(playerDOM.readyState >= 2)) {
+				lastMediaTime = raw;
+				lastMediaStamp = performance.now();
+				return raw;
+			}
+			const now = performance.now();
+			// Safari / iPadOS 的 HTMLAudio.currentTime 更新呈 20~50ms 阶梯状；停在同一值时用高精度时钟做 ≤45ms 平滑外推
+			if (raw !== lastMediaTime || !lastMediaStamp) {
+				lastMediaTime = raw;
+				lastMediaStamp = now;
+				return raw;
+			}
+			const rate = playerDOM.playbackRate || 1;
+			const dt = Math.max(0, Math.min(0.045, ((now - lastMediaStamp) / 1000) * rate));
+			return raw + dt;
 		},
 		getDuration() {
 			const d = playerDOM.duration;

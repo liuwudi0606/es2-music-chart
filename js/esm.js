@@ -27,6 +27,7 @@ window.onresize = function(e) {
 	let s = document.fullscreenElement || document.mozFullScreenElement 
 			|| document.webkitFullscreenElement || document.msFullscreenElement ? "ENABLED" : "DISABLED";
 	$("#fs").prop("data-translate", s).html(Globals.getTranslation(s, document.documentElement.lang));
+	if (typeof invalidateLanePadCache === "function") invalidateLanePadCache();
 };
 
 let judgmentLine = $("#judgment_line").empty(),
@@ -597,6 +598,7 @@ function loadJudgmentLine(count) {
 		a.style.left = `calc(50% + ${80 * Math.cos(angle)} * var(--ruler))`;
 		judgmentLine.append(a);
 	}
+	invalidateLanePadCache();
 }
 
 function refreshJudgmentLineLayout() {
@@ -629,6 +631,26 @@ function syncLivePerfClass() {
 	document.body.classList.toggle("live-perf", isPerfMode());
 }
 
+let _cachedLanePads = [];
+let _cachedLanePadPos = [];
+let _lanePadCacheDirty = true;
+
+function invalidateLanePadCache() {
+	_lanePadCacheDirty = true;
+}
+
+function ensureLanePadCache() {
+	if (!_lanePadCacheDirty && _cachedLanePads.length) return;
+	_cachedLanePads = Array.from(document.querySelectorAll("#judgment_line .lane-pad"));
+	_cachedLanePadPos = _cachedLanePads.map(function (pad) {
+		const r = pad.getBoundingClientRect();
+		return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+	});
+	// 仅在元素已排版完成时标记干净，否则下次再取
+	if (_cachedLanePadPos.length && _cachedLanePadPos[0])
+		_lanePadCacheDirty = false;
+}
+
 /** note.pos 以中心为 0；键位 DOM 下标为 0..count-1 */
 function lanePadIndex(position, count) {
 	if (!(count > 1)) return 0;
@@ -636,14 +658,16 @@ function lanePadIndex(position, count) {
 }
 
 function flashLanePad(position, count) {
-	const pads = document.querySelectorAll("#judgment_line .lane-pad");
-	if (!pads.length || !(count > 1)) return;
-	const pad = pads[lanePadIndex(position, count)];
+	ensureLanePadCache();
+	if (!_cachedLanePads.length || !(count > 1)) return;
+	const pad = _cachedLanePads[lanePadIndex(position, count)];
 	if (!pad) return;
 	pad.classList.remove("pad-flash");
-	// 强制回流后再加，避免 class 粘住；低电量动画停时也靠 timeout 清掉
-	void pad.offsetWidth;
-	pad.classList.add("pad-flash");
+	if (pad._flashRaf) cancelAnimationFrame(pad._flashRaf);
+	pad._flashRaf = requestAnimationFrame(function () {
+		pad._flashRaf = 0;
+		pad.classList.add("pad-flash");
+	});
 	clearTimeout(pad._flashTimer);
 	pad._flashTimer = setTimeout(function () {
 		pad.classList.remove("pad-flash");
@@ -669,13 +693,12 @@ function popTapEffect(position, count, effect) {
 	flashLanePad(position, count);
 	let a = effectTemplate.cloneNode(true);
 	a.dataset.born = String(performance.now());
-	// 优先贴到实际键位圆心，避免与 note.pos 角度公式漂移
-	const pads = document.querySelectorAll("#judgment_line .lane-pad");
-	const pad = count > 1 && pads.length ? pads[lanePadIndex(position, count)] : null;
-	if (pad) {
-		const r = pad.getBoundingClientRect();
-		a.style.top = r.top + r.height / 2 + "px";
-		a.style.left = r.left + r.width / 2 + "px";
+	// 优先用缓存的键位圆心，彻底避免按键瞬间触发 getBoundingClientRect 强制回流
+	const idx = lanePadIndex(position, count);
+	const pos = count > 1 && _cachedLanePadPos.length ? _cachedLanePadPos[idx] : null;
+	if (pos) {
+		a.style.top = pos.y + "px";
+		a.style.left = pos.x + "px";
 	} else {
 		let angle = (270 + 120 * position / Math.max(1, count - 1)) * Math.PI / 180;
 		a.style.top = `calc(50% - ${40 + 80 * Math.sin(angle)} * var(--ruler))`;
@@ -931,6 +954,7 @@ function showEnsembleGauge(ensValue) {
 	else if (ensGaugeRect && ensGaugeRect.attr) ensGaugeRect.attr("width", w);
 }
 
+let _judgeFlashRaf = 0;
 function setJudgmentFlash(c, w, fs) {
 	if (!_judgeEl) _judgeEl = document.getElementById("judgment");
 	if (!_judgeFsEl) _judgeFsEl = document.getElementById("judgment_fs");
@@ -941,15 +965,19 @@ function setJudgmentFlash(c, w, fs) {
 		_judgeEl.dataset.judge = w;
 		_judgeEl.style.display = "";
 		_judgeEl.style.opacity = "";
-		// 非 live-perf 时 #judgment 默认 opacity:0，必须打 beat2 才会闪出 PERFECT 字
-		void _judgeEl.offsetWidth;
-		_judgeEl.classList.add("beat2");
+		// 用 rAF 重播动画，避免同步 offsetWidth 回流卡顿触控
+		if (_judgeFlashRaf) cancelAnimationFrame(_judgeFlashRaf);
+		_judgeFlashRaf = requestAnimationFrame(function () {
+			_judgeFlashRaf = 0;
+			if (_judgeEl) _judgeEl.classList.add("beat2");
+		});
 	}
 	if (_judgeFsEl) _judgeFsEl.dataset.judge = fs || "";
 }
 
 let _hitScoreEl = null;
 let _hitScoreTimer = 0;
+let _hitScoreRaf = 0;
 /** 判定下方弹出本键加分（官服 PERFECT +9097 一类） */
 function showHitScoreDelta(delta) {
 	if (!_hitScoreEl) _hitScoreEl = document.getElementById("hit_score_delta");
@@ -962,8 +990,11 @@ function showHitScoreDelta(delta) {
 	}
 	_hitScoreEl.textContent = "+" + n;
 	_hitScoreEl.classList.remove("show");
-	void _hitScoreEl.offsetWidth;
-	_hitScoreEl.classList.add("show");
+	if (_hitScoreRaf) cancelAnimationFrame(_hitScoreRaf);
+	_hitScoreRaf = requestAnimationFrame(function () {
+		_hitScoreRaf = 0;
+		if (_hitScoreEl) _hitScoreEl.classList.add("show");
+	});
 	clearTimeout(_hitScoreTimer);
 	_hitScoreTimer = setTimeout(function () {
 		_hitScoreEl.classList.remove("show");
@@ -1031,21 +1062,47 @@ function signWithThreshold(value, threshold) {
 	return Math.sign(value);
 }
 
-// 触摸（手机）
-$("#touch_area").on("touchstart", function(e) {
-	if (!playMode) return;
-	e.preventDefault();
-	for (let touch of e.changedTouches)
-		beginTouch(touch.identifier, touch.clientX, touch.clientY);
-});
+// 触摸（手机 / iPad）：原生 passive:false，防止 Safari 多指快打被系统手势劫持导致整段失效
+(function bindTouchAreaNative() {
+	const el = document.getElementById("touch_area");
+	if (!el) return;
+	el.addEventListener("touchstart", function (e) {
+		if (!playMode) return;
+		e.preventDefault();
+		for (let i = 0; i < e.changedTouches.length; i++) {
+			const touch = e.changedTouches[i];
+			beginTouch(touch.identifier, touch.clientX, touch.clientY);
+		}
+	}, { passive: false });
 
-$("#touch_area").on("touchmove touchend touchcancel", function(e) {
-	if (!playMode) return;
-	e.preventDefault();
-	const ended = e.type !== "touchmove";
-	for (let touch of e.changedTouches)
-		updateTouch(touch.identifier, touch.clientX, touch.clientY, ended);
-});
+	const onTouchUpdate = function (e) {
+		if (!playMode) return;
+		e.preventDefault();
+		const ended = e.type !== "touchmove";
+		const cancelled = e.type === "touchcancel";
+		for (let i = 0; i < e.changedTouches.length; i++) {
+			const touch = e.changedTouches[i];
+			if (cancelled) {
+				delete touches[touch.identifier];
+			} else {
+				updateTouch(touch.identifier, touch.clientX, touch.clientY, ended);
+			}
+		}
+	};
+	el.addEventListener("touchmove", onTouchUpdate, { passive: false });
+	el.addEventListener("touchend", onTouchUpdate, { passive: false });
+	el.addEventListener("touchcancel", onTouchUpdate, { passive: false });
+
+	// 屏蔽 iPadOS Safari 双指缩放手势与长按菜单
+	const stopGesture = function (e) {
+		if (!playMode) return;
+		e.preventDefault();
+	};
+	el.addEventListener("gesturestart", stopGesture, { passive: false });
+	el.addEventListener("gesturechange", stopGesture, { passive: false });
+	el.addEventListener("gestureend", stopGesture, { passive: false });
+	el.addEventListener("contextmenu", stopGesture);
+})();
 
 // 鼠标 / 触控笔（电脑网页必须支持，否则会一直 MISS）
 $("#touch_area").on("mousedown", function(e) {
@@ -1191,23 +1248,27 @@ function isLaneSwept(notePos, touch, radius) {
 	return notePos >= lo && notePos <= hi;
 }
 
-/** Flick 划动覆盖区（起点 anchorLane -> oldLane -> newLane）是否经过音符轨道 */
+/** Flick 划动覆盖区：仅覆盖当前帧轨迹（oldLane -> newLane）及距离不超过 1.2 格的起点，避免长条拖拽跨轨误吃 */
 function isLaneInFlickSpan(notePos, touch, radius) {
-	const a = typeof touch.anchorLane === "number" ? touch.anchorLane : touch.newLane;
 	const b = touch.oldLane >= 0 ? touch.oldLane : touch.newLane;
 	const c = touch.newLane;
+	const rawAnchor = typeof touch.anchorLane === "number" ? touch.anchorLane : c;
+	const a = Math.abs(rawAnchor - c) <= 1.2 ? rawAnchor : b;
 	const lo = Math.min(a, b, c) - radius;
 	const hi = Math.max(a, b, c) + radius;
 	return notePos >= lo && notePos <= hi;
 }
 
-/** 统一 Flick 判定：支持快扫、降低提前划动阈值、覆盖整段划动轨道、优先命中最早最近音符 */
+/** 统一 Flick 判定：支持快扫、防连续划动跨拍提前吃成 FAST BAD 断连 */
 function tryJudgeFlick(touch, nowTime) {
 	const OJ = window.OfficialJudge;
 	if (!OJ || !OJ.gradeFlick) return false;
+	// 刚消费完前一个 Flick 的极短去抖窗口（55ms），防止单次划动余波直接吞掉紧随其后的下一颗
+	if (touch._flickCooldownUntil && nowTime < touch._flickCooldownUntil) return false;
 	const radius = laneHitRadius();
 	const opts = judgeOpts();
 	const earlyMinDist = 2.5 * ruler;
+	const recentlyHit = touch._lastHitTime != null && (nowTime - touch._lastHitTime) < 0.16;
 	let best = null;
 	let bestTime = Infinity;
 	let bestDist = Infinity;
@@ -1220,6 +1281,8 @@ function tryJudgeFlick(touch, nowTime) {
 		const timeDiff = nowTime - note.time;
 		const flickSize = note.isUDFlick ? touch.flickYSize : touch.flickXSize;
 		if (flickSize <= earlyMinDist && timeDiff < 0) continue;
+		// 刚打完前一键（含长条尾 Flick）时，绝不把后面尚未临近判定线的 Flick 提前判成 FAST BAD 断连
+		if (recentlyHit && timeDiff < -0.11) continue;
 		const graded = OJ.gradeFlick(timeDiff, opts);
 		if (!graded) continue;
 		const anchor = typeof touch.anchorLane === "number" ? touch.anchorLane : touch.newLane;
@@ -1239,6 +1302,8 @@ function tryJudgeFlick(touch, nowTime) {
 	touch.flickY = 0;
 	touch.flickXSize = 0;
 	touch.flickYSize = 0;
+	touch._lastHitTime = nowTime;
+	touch._flickCooldownUntil = nowTime + 0.055;
 	return true;
 }
 
@@ -1247,10 +1312,12 @@ function tryInstantTapJudge(touchId) {
 	if (!playMode || !touches[touchId]) return;
 	const touch = touches[touchId];
 	if (touch.phase !== 0 && touch.phase !== 3) return;
-	const hit = findBestTapNote(touch.newLane, chartNowTime());
+	const nowTime = chartNowTime();
+	const hit = findBestTapNote(touch.newLane, nowTime);
 	if (hit) {
 		addScore(hit.note, hit.graded.judgment, hit.graded.fs);
 		touch._instantJudged = true;
+		touch._lastHitTime = nowTime;
 	}
 }
 
@@ -1482,39 +1549,62 @@ function addScore(note, judgment, fs) {
 	const comboKind = !comboColorAlive ? "normal" : judgment >= 5 ? "amazing" : "perfect";
 	const lite = document.body.classList.contains("live-perf");
 
-	const paintHitUI = function () {
-		showScore(nextScore, diff);
-		showVoltage(vol);
-		showEnsembleGauge(ensemble);
-		if (combo > 0) {
-			renderComboDigits(combo, comboKind);
-			setComboVisible(true);
-		} else {
-			setComboVisible(false);
-		}
-		setJudgmentFlash(c, w, judgmentFS);
-		if (judgment > 1) showHitScoreDelta(hitGain);
-		else showHitScoreDelta(0);
-		if (!lite) {
-			const comboEl = document.getElementById("combo");
-			if (comboEl && combo > 0) {
-				comboEl.classList.remove("beat");
-				requestAnimationFrame(function () {
-					comboEl.classList.add("beat");
-				});
-			}
-		}
-		if (judgmentSupport) {
-			if (judgmentSPTimeout) clearTimeout(judgmentSPTimeout);
-			$("#judgment_sp").show();
-			judgmentSPTimeout = setTimeout(function () {
-				$("#judgment_sp").hide();
-			}, 1000);
-		}
+	// 同帧多键（双押/16分连打）合批到单次 rAF 刷新 UI，彻底不阻塞 touchstart 主线程
+	_pendingHitUI = {
+		nextScore,
+		diff,
+		vol,
+		ensemble,
+		combo,
+		comboKind,
+		c,
+		w,
+		judgmentFS,
+		judgment,
+		hitGain,
+		lite,
+		judgmentSupport
 	};
+	if (!_hitUIRaf) {
+		_hitUIRaf = requestAnimationFrame(flushHitUI);
+	}
+}
 
-	if (lite) requestAnimationFrame(paintHitUI);
-	else paintHitUI();
+let _pendingHitUI = null;
+let _hitUIRaf = 0;
+function flushHitUI() {
+	_hitUIRaf = 0;
+	const p = _pendingHitUI;
+	if (!p) return;
+	_pendingHitUI = null;
+	showScore(p.nextScore, p.diff);
+	showVoltage(p.vol);
+	showEnsembleGauge(p.ensemble);
+	if (p.combo > 0) {
+		renderComboDigits(p.combo, p.comboKind);
+		setComboVisible(true);
+	} else {
+		setComboVisible(false);
+	}
+	setJudgmentFlash(p.c, p.w, p.judgmentFS);
+	if (p.judgment > 1) showHitScoreDelta(p.hitGain);
+	else showHitScoreDelta(0);
+	if (!p.lite) {
+		const comboEl = document.getElementById("combo");
+		if (comboEl && p.combo > 0) {
+			comboEl.classList.remove("beat");
+			requestAnimationFrame(function () {
+				comboEl.classList.add("beat");
+			});
+		}
+	}
+	if (p.judgmentSupport) {
+		if (judgmentSPTimeout) clearTimeout(judgmentSPTimeout);
+		$("#judgment_sp").show();
+		judgmentSPTimeout = setTimeout(function () {
+			$("#judgment_sp").hide();
+		}, 1000);
+	}
 }
 
 function startEnsembleTime() {
@@ -1572,7 +1662,8 @@ function popNote(note) {
 		noteIndex = (2 + note.isHoldHead) + 7 * 0;
 
 	const el = noteTemplates[noteIndex].cloneNode(true);
-	if (note.follows && !note.isHoldHead)
+	// 仅对普通长条尾端/中间节点（type == 1）做小圆差分；长条尾接 Flick（type == 2）保持正常大小
+	if (note.follows && note.type == 1 && !note.isHoldHead)
 		el.classList.add("hold-tail-note");
 	noteContainer.prepend(note.noteElement = el);
 }
