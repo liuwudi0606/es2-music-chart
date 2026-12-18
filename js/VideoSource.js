@@ -13,6 +13,12 @@ function _local(tag) {
 		setVolume(v) {
 			playerDOM.volume = Math.max(0, Math.min(1, v / 100));
 		},
+		pauseVideo() {
+			wasPlaying = false;
+			try {
+				playerDOM.pause();
+			} catch (e) {}
+		},
 		stopVideo() {
 			wasPlaying = false;
 			try {

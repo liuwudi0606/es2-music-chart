@@ -1081,6 +1081,17 @@
 		wrap.addEventListener("pointerdown", () => ensureSeCtx(), { passive: true });
 	}
 
+	function updateLongDoneBtn() {
+		const b = document.getElementById("btn_editor_long_done");
+		if (b) b.hidden = !longHeadId;
+	}
+
+	function finishLongChain(silent) {
+		longHeadId = null;
+		updateLongDoneBtn();
+		if (!silent) setStatus("长条已结束", true);
+	}
+
 	function onNoteClick(n, e) {
 		if (tool === "erase") {
 			removeNotes([n.Id]);
@@ -1090,10 +1101,12 @@
 			pushHistory();
 			n.ParentId = longHeadId;
 			n.Type = 7;
-			longHeadId = null;
+			// 允许继续串接多个转折点，点「完成当前长条」或按 Esc 结束
+			longHeadId = n.Id;
+			updateLongDoneBtn();
 			renderGrid();
 			renderQc();
-			setStatus("已连接长条子点", true);
+			setStatus("已连接转折点，可继续点下一转折点或按 Esc 结束", true);
 			return;
 		}
 		if (e && e.shiftKey) {
@@ -1121,11 +1134,14 @@
 				const id = nextId();
 				chart.Notes.push(makeNote(id, 4, time, lane, 0, 0));
 				longHeadId = id;
-				setStatus("已放长条头，再点子点或空白处", true);
+				updateLongDoneBtn();
+				setStatus("已放长条头，连续点击可添加多个拐弯转折点，按 Esc 完成", true);
 			} else {
-				chart.Notes.push(makeNote(nextId(), 7, time, lane, 0, longHeadId));
-				longHeadId = null;
-				setStatus("长条完成", true);
+				const id = nextId();
+				chart.Notes.push(makeNote(id, 7, time, lane, 0, longHeadId));
+				longHeadId = id;
+				updateLongDoneBtn();
+				setStatus("已续接转折点，可继续点下一段或按 Esc 完成当前长条", true);
 			}
 		} else if (use.id === "ensemble") {
 			const existing = chart.Notes.find((n) => +n.Type === 5);
@@ -1336,12 +1352,161 @@
 		renderGrid();
 		renderQc();
 		syncEnsembleFields();
+		syncMetaAndBpmUI();
+		updateLongDoneBtn();
 		markClean();
-		setStatus("已载入官方谱 · " + (chart.Notes.length || 0) + " 音 · " + forcedKeyCount + " 键", true);
+		setStatus("已载入谱面 · " + (chart.Notes.length || 0) + " 音 · " + forcedKeyCount + " 键", true);
+	}
+
+	const DIFF_TYPE_MAP = { EASY: 1, NORMAL: 2, HARD: 3, EXPERT: 4, SPECIAL: 5 };
+
+	function syncMetaAndBpmUI() {
+		const song = window.LobbyMeta && window.LobbyMeta.getCurrentSong ? window.LobbyMeta.getCurrentSong() : null;
+		const curDiff = window.LobbyMeta && window.LobbyMeta.getCurrentDiff ? window.LobbyMeta.getCurrentDiff() : null;
+		const diffName = String((chart && chart.Difficulty) || (curDiff && curDiff.diff) || "EASY").toUpperCase();
+		const lvl = +(chart && chart.Level) || +(curDiff && curDiff.level) || 8;
+
+		document.querySelectorAll("#editor_diff_group .diff-btn").forEach((b) => {
+			b.classList.toggle("active", b.dataset.diff === diffName);
+		});
+		const lvlEl = $("#editor_level");
+		if (lvlEl) lvlEl.value = String(lvl);
+
+		const setVal = (id, v) => { const el = $(id); if (el) el.value = v || ""; };
+		const c = (song && song.credits) || {};
+		setVal("#editor_song_title", song ? song.title : "");
+		setVal("#editor_song_romaji", song ? song.titleEn : "");
+		setVal("#editor_credit_lyric", c.lyric || "");
+		setVal("#editor_credit_compose", c.compose || "");
+		setVal("#editor_credit_arrange", c.arrange || "");
+		setVal("#editor_credit_vocal", c.vocal || c.singer || (song ? song.unit : ""));
+
+		const bgLab = $("#editor_bg_label");
+		if (bgLab) {
+			if (song && song.bgVideo) bgLab.textContent = "已设背景视频";
+			else if (song && song.poster && song.poster !== "assets/song_posters/live_stage_sample.png") bgLab.textContent = "已设自定义背景图";
+			else bgLab.textContent = "默认背景";
+		}
+		renderBpmAndSpeedLists();
+	}
+
+	function pushMetaInputsToSong() {
+		if (!chart) return;
+		const activeBtn = document.querySelector("#editor_diff_group .diff-btn.active");
+		const diffName = activeBtn ? activeBtn.dataset.diff : (chart.Difficulty || "EASY").toUpperCase();
+		const lvl = Math.max(1, Math.min(99, +($("#editor_level") && $("#editor_level").value) || 8));
+		chart.Difficulty = diffName.charAt(0) + diffName.slice(1).toLowerCase();
+		chart.DifficultyType = DIFF_TYPE_MAP[diffName] || 1;
+		chart.Level = lvl;
+		if (els.json) els.json.value = exportJson();
+		if (window.LobbyMeta && typeof window.LobbyMeta.updateSongMeta === "function") {
+			window.LobbyMeta.updateSongMeta({
+				title: $("#editor_song_title") ? $("#editor_song_title").value : undefined,
+				titleEn: $("#editor_song_romaji") ? $("#editor_song_romaji").value : undefined,
+				credits: {
+					lyric: $("#editor_credit_lyric") ? $("#editor_credit_lyric").value : "",
+					compose: $("#editor_credit_compose") ? $("#editor_credit_compose").value : "",
+					arrange: $("#editor_credit_arrange") ? $("#editor_credit_arrange").value : "",
+					vocal: $("#editor_credit_vocal") ? $("#editor_credit_vocal").value : ""
+				},
+				diff: diffName,
+				level: lvl
+			});
+		}
+	}
+
+	function ensureBpmSections() {
+		if (!chart) return [];
+		if (!Array.isArray(chart.BpmSections) || !chart.BpmSections.length) {
+			chart.BpmSections = [{ startBar: 1, startMs: 0, crots: 4, bpm: 120 }];
+		}
+		return chart.BpmSections;
+	}
+
+	function ensureSpeedEvents() {
+		if (!chart) return [];
+		if (!Array.isArray(chart.SpeedEvents)) chart.SpeedEvents = [];
+		return chart.SpeedEvents;
+	}
+
+	function renderBpmAndSpeedLists() {
+		const bpmBox = $("#editor_bpm_list");
+		if (bpmBox && chart) {
+			const secs = ensureBpmSections();
+			bpmBox.innerHTML = "";
+			secs.forEach((s, idx) => {
+				const row = document.createElement("div");
+				row.className = "editor-kv-row";
+				row.innerHTML =
+					`<span>#${idx + 1}</span>` +
+					`<input type="number" step="1" title="起始ms" value="${+s.startMs || 0}" data-k="startMs">` +
+					`<input type="number" step="0.5" min="10" max="600" title="BPM" value="${+s.bpm || 120}" data-k="bpm">` +
+					`<input type="number" step="1" min="1" max="16" style="width:42px" title="拍/小节" value="${+s.crots || 4}" data-k="crots">` +
+					(secs.length > 1 ? `<button type="button" class="ghost">删</button>` : "");
+				row.querySelectorAll("input").forEach((inp) => {
+					inp.onchange = () => {
+						const k = inp.dataset.k;
+						s[k] = +inp.value || (k === "bpm" ? 120 : k === "crots" ? 4 : 0);
+						if (els.json) els.json.value = exportJson();
+					};
+				});
+				const del = row.querySelector("button");
+				if (del) del.onclick = () => { secs.splice(idx, 1); renderBpmAndSpeedLists(); if (els.json) els.json.value = exportJson(); };
+				bpmBox.appendChild(row);
+			});
+		}
+		const spdBox = $("#editor_spd_list");
+		if (spdBox && chart) {
+			const spds = ensureSpeedEvents();
+			spdBox.innerHTML = "";
+			spds.forEach((sp, idx) => {
+				const row = document.createElement("div");
+				row.className = "editor-kv-row";
+				row.innerHTML =
+					`<span>ms</span><input type="number" step="10" value="${+sp.timeMs || 0}" data-k="timeMs">` +
+					`<span>×</span><input type="number" step="0.1" value="${+sp.speed || 1}" data-k="speed">` +
+					`<button type="button" class="ghost">删</button>`;
+				row.querySelectorAll("input").forEach((inp) => {
+					inp.onchange = () => {
+						sp[inp.dataset.k] = +inp.value || (inp.dataset.k === "speed" ? 1 : 0);
+						if (els.json) els.json.value = exportJson();
+					};
+				});
+				row.querySelector("button").onclick = () => { spds.splice(idx, 1); renderBpmAndSpeedLists(); if (els.json) els.json.value = exportJson(); };
+				spdBox.appendChild(row);
+			});
+		}
+	}
+
+	async function urlToDataUrl(url) {
+		if (!url) return "";
+		if (url.startsWith("data:")) return url;
+		try {
+			const res = await fetch(url);
+			const blob = await res.blob();
+			return await new Promise((resolve) => {
+				const fr = new FileReader();
+				fr.onload = () => resolve(typeof fr.result === "string" ? fr.result : "");
+				fr.onerror = () => resolve("");
+				fr.readAsDataURL(blob);
+			});
+		} catch (e) {
+			return "";
+		}
+	}
+
+	function parseOfficialOrEsmText(raw) {
+		const t = String(raw || "").trim();
+		if (!t) throw new Error("谱面内容为空");
+		if (t.startsWith("{")) return window.OfficialChart.parseOfficialText(t);
+		if (window.OfficialChart && typeof window.OfficialChart.fromEsmText === "function") {
+			return window.OfficialChart.fromEsmText(t);
+		}
+		return window.OfficialChart.parseOfficialText(t);
 	}
 
 	function loadFromText(text) {
-		loadChart(window.OfficialChart.parseOfficialText(text));
+		loadChart(parseOfficialOrEsmText(text));
 	}
 
 	function exportJson() {
@@ -1478,7 +1643,207 @@
 			railBtn.onclick = () => {
 				const show = els.body.classList.contains("rail-hidden");
 				showEditorRail(show);
-				setStatus(show ? "已打开右侧分类侧栏" : "已收起侧栏，编辑区加宽", true);
+			};
+		}
+		const longDoneBtn = $("#btn_editor_long_done");
+		if (longDoneBtn) longDoneBtn.onclick = () => finishLongChain(false);
+
+		document.querySelectorAll("#editor_diff_group .diff-btn").forEach((b) => {
+			b.onclick = () => {
+				document.querySelectorAll("#editor_diff_group .diff-btn").forEach((x) => x.classList.remove("active"));
+				b.classList.add("active");
+				pushMetaInputsToSong();
+			};
+		});
+		["#editor_level", "#editor_song_title", "#editor_song_romaji", "#editor_credit_lyric", "#editor_credit_compose", "#editor_credit_arrange", "#editor_credit_vocal"].forEach((sel) => {
+			const el = $(sel);
+			if (el) el.onchange = pushMetaInputsToSong;
+		});
+
+		const bgUploadBtn = $("#btn_editor_bg_upload");
+		const bgFileInp = $("#editor_bg_file");
+		const bgClearBtn = $("#btn_editor_bg_clear");
+		if (bgUploadBtn && bgFileInp) {
+			bgUploadBtn.onclick = () => bgFileInp.click();
+			bgFileInp.onchange = () => {
+				const f = bgFileInp.files && bgFileInp.files[0];
+				if (!f) return;
+				if (f.type && f.type.startsWith("video/")) {
+					const url = URL.createObjectURL(f);
+					if (window.LobbyMeta) window.LobbyMeta.updateSongMeta({ bgVideo: url });
+					const lab = $("#editor_bg_label");
+					if (lab) lab.textContent = "视频：" + f.name;
+					setStatus("已设置背景视频：" + f.name, true);
+				} else {
+					const fr = new FileReader();
+					fr.onload = () => {
+						if (typeof fr.result === "string" && window.LobbyMeta) {
+							window.LobbyMeta.updateSongMeta({ poster: fr.result, bgVideo: "" });
+							const lab = $("#editor_bg_label");
+							if (lab) lab.textContent = "图片：" + f.name;
+							setStatus("已设置背景图片：" + f.name, true);
+						}
+					};
+					fr.readAsDataURL(f);
+				}
+				bgFileInp.value = "";
+			};
+		}
+		if (bgClearBtn) {
+			bgClearBtn.onclick = () => {
+				if (window.LobbyMeta) window.LobbyMeta.updateSongMeta({ poster: "", bgVideo: "" });
+				const lab = $("#editor_bg_label");
+				if (lab) lab.textContent = "默认背景";
+				setStatus("已恢复默认背景", true);
+			};
+		}
+
+		const addBpmBtn = $("#btn_editor_add_bpm");
+		if (addBpmBtn) {
+			addBpmBtn.onclick = () => {
+				const secs = ensureBpmSections();
+				const last = secs[secs.length - 1] || { startMs: 0, bpm: 120, crots: 4 };
+				secs.push({ startBar: secs.length + 1, startMs: Math.max(0, chartTimeMsFromAudio()), bpm: +last.bpm || 120, crots: +last.crots || 4 });
+				renderBpmAndSpeedLists();
+				if (els.json) els.json.value = exportJson();
+			};
+		}
+		const bpmSnapBtn = $("#btn_editor_bpm_snap");
+		if (bpmSnapBtn) {
+			bpmSnapBtn.onclick = () => {
+				const secs = ensureBpmSections();
+				const bpm = +(secs[0] && secs[0].bpm) || 120;
+				const q = Math.max(20, Math.round(60000 / bpm / 4));
+				snapMs = q;
+				if (els.snap) {
+					let opt = Array.from(els.snap.options).find((o) => +o.value === q);
+					if (!opt) {
+						opt = document.createElement("option");
+						opt.value = String(q);
+						opt.textContent = q + "ms (1/4拍)";
+						els.snap.appendChild(opt);
+					}
+					els.snap.value = String(q);
+				}
+				renderGrid();
+				setStatus(`已按 BPM ${bpm} 设 1/4 拍吸附为 ${q}ms`, true);
+			};
+		}
+		const addSpdBtn = $("#btn_editor_add_spd");
+		if (addSpdBtn) {
+			addSpdBtn.onclick = () => {
+				const spds = ensureSpeedEvents();
+				spds.push({ timeMs: Math.max(0, chartTimeMsFromAudio()), speed: 1.5 });
+				renderBpmAndSpeedLists();
+				if (els.json) els.json.value = exportJson();
+			};
+		}
+
+		const importBtn = $("#btn_editor_import");
+		const importFile = $("#editor_import_file");
+		if (importBtn && importFile) {
+			importBtn.onclick = () => importFile.click();
+			importFile.onchange = () => {
+				const f = importFile.files && importFile.files[0];
+				if (!f) return;
+				const fr = new FileReader();
+				fr.onload = () => {
+					try {
+						const raw = String(fr.result || "");
+						if (raw.trim().startsWith("{")) {
+							const parsed = JSON.parse(raw);
+							if (parsed && parsed.format === "es2_pack_v1" && parsed.chart) {
+								if (window.LobbyMeta && typeof window.LobbyMeta.importPackSong === "function") {
+									const song = window.LobbyMeta.importPackSong(parsed);
+									loadChart(parsed.chart, { keyCount: parsed.keyCount });
+									if (song && song.audio) loadBgmFromUrl(song.audio, song.title);
+									setStatus("已导入整包：" + (parsed.title || f.name), true);
+									return;
+								}
+							}
+							loadChart(window.OfficialChart.parseOfficialText(raw));
+							setStatus("已导入官方 JSON：" + f.name, true);
+						} else {
+							const obj = parseOfficialOrEsmText(raw);
+							loadChart(obj);
+							setStatus("已导入同人谱面：" + f.name, true);
+						}
+					} catch (e) {
+						setStatus("导入失败：" + (e.message || e), false);
+					}
+				};
+				fr.readAsText(f);
+				importFile.value = "";
+			};
+		}
+
+		const dlEsmBtn = $("#btn_editor_download_esm");
+		if (dlEsmBtn) {
+			dlEsmBtn.onclick = () => {
+				try {
+					const esmText = window.OfficialChart.toEsmText(chart);
+					const blob = new Blob([esmText], { type: "text/plain;charset=utf-8" });
+					const a = document.createElement("a");
+					a.href = URL.createObjectURL(blob);
+					a.download = `chart_${(chart.Difficulty || "Easy")}_lv${chart.Level || 1}_esm.txt`;
+					a.click();
+					URL.revokeObjectURL(a.href);
+					setStatus("已导出同人网页格式 (.txt)", true);
+				} catch (e) {
+					setStatus(String(e.message || e), false);
+				}
+			};
+		}
+
+		const copyJsonBtn = $("#btn_editor_copy_json");
+		if (copyJsonBtn) {
+			copyJsonBtn.onclick = async () => {
+				try {
+					await navigator.clipboard.writeText(exportJson());
+					setStatus("已复制官方 JSON 到剪贴板", true);
+				} catch (e) {
+					if (els.json) { els.json.select(); document.execCommand("copy"); }
+					setStatus("已复制官方 JSON", true);
+				}
+			};
+		}
+
+		const packBtn = $("#btn_editor_pack");
+		if (packBtn) {
+			packBtn.onclick = async () => {
+				try {
+					setStatus("正在打包曲目、谱面与音频…", true);
+					const song = window.LobbyMeta && window.LobbyMeta.getCurrentSong ? window.LobbyMeta.getCurrentSong() : null;
+					const audioSrc = (els.bgmAudio && els.bgmAudio.src) || (song && song.audio) || "";
+					const audioData = await urlToDataUrl(audioSrc);
+					const posterData = song && song.poster ? await urlToDataUrl(song.poster) : "";
+					const videoData = song && song.bgVideo ? await urlToDataUrl(song.bgVideo) : "";
+					const pack = {
+						format: "es2_pack_v1",
+						title: (song && song.title) || "原创谱面",
+						titleEn: (song && song.titleEn) || "",
+						unit: (song && song.unit) || "",
+						credits: (song && song.credits) || { lyric: "", compose: "", arrange: "", vocal: "" },
+						diff: String(chart.Difficulty || "EASY").toUpperCase(),
+						level: +chart.Level || 8,
+						keyCount: forcedKeyCount,
+						chartOffset: +(song && song.chartOffset) || 0,
+						audio: audioData,
+						poster: posterData,
+						bgVideo: videoData,
+						chart: chart
+					};
+					const blob = new Blob([JSON.stringify(pack)], { type: "application/json;charset=utf-8" });
+					const a = document.createElement("a");
+					a.href = URL.createObjectURL(blob);
+					a.download = `${(pack.title || "es2_chart").replace(/[\\/:*?"<>|]/g, "_")}.es2pack.json`;
+					a.click();
+					URL.revokeObjectURL(a.href);
+					markClean();
+					setStatus("已导出整包 (.es2pack.json)，发给朋友直接导入即可游玩", true);
+				} catch (e) {
+					setStatus("打包失败：" + (e.message || e), false);
+				}
 			};
 		}
 		const jsonBtn = $("#btn_editor_json");
@@ -1567,7 +1932,7 @@
 			els.json.addEventListener("change", () => {
 				try {
 					pushHistory();
-					const obj = window.OfficialChart.parseOfficialText(els.json.value);
+					const obj = parseOfficialOrEsmText(els.json.value);
 					const prevLc = chart ? +chart.LaneCount || 15 : 0;
 					chart = obj;
 					if (!Array.isArray(chart.Notes)) chart.Notes = [];
@@ -1659,11 +2024,19 @@
 			deleteSelected();
 			return;
 		}
+		if (e.code === "Escape") {
+			if (longHeadId) {
+				e.preventDefault();
+				finishLongChain(false);
+				return;
+			}
+		}
 		for (const t of TOOLS) {
 			if (e.key === t.key) {
 				e.preventDefault();
 				tool = t.id;
 				longHeadId = null;
+				updateLongDoneBtn();
 				renderTools();
 				return;
 			}

@@ -119,12 +119,6 @@
 		add.innerHTML = `<div class="add-plus">+</div><div><h3>+ 原创谱面</h3><p>新建空谱，直接进编辑器</p></div>`;
 		add.onclick = openCreateModal;
 		list.appendChild(add);
-		const tip = document.createElement("div");
-		tip.className = "song-list-tip";
-		tip.innerHTML =
-			"<strong>网页版怎么玩</strong>" +
-			"<p>选歌 → 可选「播放设置」调速度/延迟 → 确定 →「关闭并播放」。谱面为官方 JSON；写谱用可视化编辑器。</p>";
-		list.appendChild(tip);
 	}
 
 	function selectSong(song) {
@@ -144,21 +138,67 @@
 		return t || "未设置";
 	}
 
+	const META_OVERRIDE_KEY = "es2_song_meta_overrides_v1";
+	function loadMetaOverrides() {
+		try {
+			return JSON.parse(window.localStorage.getItem(META_OVERRIDE_KEY) || "{}") || {};
+		} catch (e) {
+			return {};
+		}
+	}
+	function saveSongMetaOverride(song) {
+		if (!song || !song.id) return;
+		try {
+			const map = loadMetaOverrides();
+			map[song.id] = {
+				title: song.title || "",
+				titleEn: song.titleEn || "",
+				unit: song.unit || "",
+				credits: song.credits || {},
+				poster: song.poster && song.poster.length < 3500000 ? song.poster : undefined,
+				bgVideo: undefined
+			};
+			window.localStorage.setItem(META_OVERRIDE_KEY, JSON.stringify(map));
+		} catch (e) {}
+		if (song._custom) saveCustomSongs();
+	}
+	function applyMetaOverride(song) {
+		if (!song || !song.id) return song;
+		const ov = loadMetaOverrides()[song.id];
+		if (!ov) return song;
+		if (ov.title) song.title = ov.title;
+		if (ov.titleEn != null) song.titleEn = ov.titleEn;
+		if (ov.unit != null) song.unit = ov.unit;
+		if (ov.credits) song.credits = Object.assign({}, song.credits || {}, ov.credits);
+		if (ov.poster) song.poster = ov.poster;
+		return song;
+	}
+
+	function diffColorClass(diff) {
+		const d = String(diff || "").toUpperCase();
+		if (d === "EASY") return "diff-easy";
+		if (d === "NORMAL") return "diff-normal";
+		if (d === "HARD") return "diff-hard";
+		if (d === "EXPERT") return "diff-expert";
+		if (d === "SPECIAL") return "diff-special";
+		return "diff-easy";
+	}
+
 	function renderDetail() {
 		const box = $("#song_detail");
 		if (!selectedSong) {
 			box.innerHTML = "<p class='meta'>请选择歌曲</p>";
 			return;
 		}
+		applyMetaOverride(selectedSong);
 		const c = selectedSong.credits || {};
 		const creditLine = (label, val) =>
 			`<div class="credit-row"><span class="k">${label}</span><span class="v">${esc(val && String(val).trim() ? val : "—")}</span></div>`;
-		const chartPath = selectedDiff ? selectedDiff.chart : "";
 		const diffs = selectedSong.diffs
 			.map((d) => {
 				const active =
 					selectedDiff && selectedDiff.diff === d.diff && selectedDiff.chart === d.chart ? " active" : "";
-				return `<button class="diff-btn${active}" data-diff="${d.diff}" data-chart="${d.chart}" data-level="${d.level}">${d.diff} · ${d.level}</button>`;
+				return `<button class="diff-btn ${diffColorClass(d.diff)}${active}" data-diff="${d.diff}" data-chart="${d.chart}" data-level="${d.level}">${d.diff} · Lv.${d.level}</button>`;
 			})
 			.join("");
 
@@ -169,48 +209,18 @@
 			`<h2>${esc(selectedSong.title)}</h2>` +
 			`<p class="meta">${esc(selectedSong.titleEn || "")}${selectedSong.unit ? "<br>" + esc(selectedSong.unit) : ""}</p>` +
 			`<div class="detail-tags">` +
-			`<span class="level-pill">Lv. ${selectedDiff ? selectedDiff.level : "-"}</span>` +
-			`<span class="tag-pill official">官方 JSON</span>` +
+			`<span class="level-pill ${diffColorClass(selectedDiff ? selectedDiff.diff : "")}">${selectedDiff ? selectedDiff.diff : "-"} · Lv.${selectedDiff ? selectedDiff.level : "-"}</span>` +
 			`<span class="tag-pill">${sourceLabel(selectedSong)}</span>` +
 			`</div>` +
 			`</div></div>` +
 			`<div class="diff-row">${diffs}</div>` +
-			`<div class="detail-stats">` +
-			`<div class="stat"><span class="k">难度</span><span class="v">${selectedDiff ? selectedDiff.diff : "-"}</span></div>` +
-			`<div class="stat"><span class="k">键数 / 音符</span><span class="v" id="detail_notes">读取中…</span></div>` +
-			`<div class="stat"><span class="k">音源</span><span class="v">${sourceLabel(selectedSong)}</span></div>` +
-			`</div>` +
 			`<div class="detail-credits" aria-label="曲目信息">` +
+			creditLine("罗马音", selectedSong.titleEn) +
 			creditLine("作词", c.lyric) +
 			creditLine("作曲", c.compose) +
 			creditLine("编曲", c.arrange) +
 			creditLine("演唱", c.vocal || c.singer || selectedSong.unit) +
 			`</div>` +
-			`<div class="detail-appear" id="detail_appear">` +
-			`<p class="detail-appear-hint">进 Live 前先选外观（带预览）</p>` +
-			`<div class="detail-appear-row">` +
-			`<label>判定线<select id="lobby_judge_line" aria-label="判定线样式">` +
-			`<option value="a">TYPE A</option><option value="b">TYPE B</option><option value="b_bright">TYPE B 亮</option>` +
-			`<option value="april2020">April 2020</option><option value="april2022">April 2022</option>` +
-			`</select></label>` +
-			`<img id="lobby_jl_preview" class="detail-appear-preview" alt="判定线预览" draggable="false">` +
-			`</div>` +
-			`<div class="detail-appear-row">` +
-			`<label>音符<select id="lobby_note_skin" aria-label="音符样式">` +
-			`<option value="a">TYPE A</option><option value="b">TYPE B</option><option value="c">TYPE C</option>` +
-			`<option value="d">TYPE D</option><option value="e">TYPE E</option><option value="f">TYPE F</option>` +
-			`<option value="g">TYPE G</option><option value="h">TYPE H</option>` +
-			`<option value="bebeduck">小鸭</option><option value="anipop">Anipop</option><option value="azuki">Azuki</option>` +
-			`<option value="cyber">Cyber</option><option value="feirenzai">非人哉</option><option value="luoxiaohei">罗小黑</option>` +
-			`<option value="pengsoo">Pengsoo</option><option value="wadada">Wadada</option>` +
-			`<option value="springfes_2023">SpringFes 2023</option><option value="springfes_2025_cyber">SpringFes 2025 Cyber</option>` +
-			`<option value="springfes_2026">SpringFes 2026</option>` +
-			`</select></label>` +
-			`<img id="lobby_ns_preview" class="detail-appear-preview" alt="音符预览" draggable="false">` +
-			`</div>` +
-			`</div>` +
-			`<p class="detail-path">${chartPath === CUSTOM_CHART_PATH ? "（本机原创谱面）" : esc(chartPath) || "（未指定谱面）"}</p>` +
-			`<p class="meta" style="margin:0;font-size:12px;line-height:1.5">流程：选外观 → 可选「播放设置」→ 确定 → 关闭并播放。</p>` +
 			`<div class="detail-actions">` +
 			`<button type="button" id="btn_edit_chart" class="ghost">编辑谱面</button>` +
 			`<button type="button" id="btn_confirm_play">确定</button>` +
@@ -227,28 +237,9 @@
 				renderDetail();
 			};
 		});
-		// 曲目偏移只走 library.json / 播放设置里的全局延迟，首屏不再提供逐曲微调
 		applySongOffset(selectedSong);
 		$("#btn_confirm_play").onclick = startPlayFlow;
 		$("#btn_edit_chart").onclick = openEditorForSelected;
-		const lobbyJl = $("#lobby_judge_line");
-		const lobbyNs = $("#lobby_note_skin");
-		if (lobbyJl) {
-			lobbyJl.onchange = () => {
-				applyLobbyAppearToMenu();
-				const pj = $("#lobby_jl_preview");
-				if (pj) pj.src = lobbyJlPreviewSrc(lobbyJl.value);
-			};
-		}
-		if (lobbyNs) {
-			lobbyNs.onchange = () => {
-				applyLobbyAppearToMenu();
-				const pn = $("#lobby_ns_preview");
-				if (pn) pn.src = lobbyNsPreviewSrc(lobbyNs.value);
-			};
-		}
-		syncLobbyAppearFromMenu();
-		fillChartStats(chartPath);
 	}
 
 	async function fillChartStats(path) {
@@ -331,6 +322,22 @@
 
 	function setLiveBackground(song) {
 		const img = $("#live_bg_img");
+		const vid = $("#live_bg_video");
+		if (vid) {
+			if (song && song.bgVideo) {
+				vid.src = song.bgVideo;
+				vid.hidden = false;
+				vid.play().catch(() => {});
+				if (img) img.style.opacity = "0";
+				document.body.classList.add("live-bg-art");
+				return;
+			} else {
+				try { vid.pause(); } catch (e) {}
+				vid.removeAttribute("src");
+				vid.hidden = true;
+				if (img) img.style.opacity = "";
+			}
+		}
 		if (!img) return;
 		const src = songLiveBg(song);
 		const hasArt = !!(song && (song.poster || song.jacket));
@@ -832,7 +839,55 @@
 			if (menuBack) menuBack.textContent = "← 关闭";
 			window.jQuery("#menu").show();
 		};
-		$("#btn_back_lobby").onclick = returnToLobby;
+		window.backToLobby = returnToLobby;
+		window.LobbyMeta = {
+			getCurrentSong() { return selectedSong; },
+			getCurrentDiff() { return selectedDiff; },
+			updateSongMeta(patch) {
+				if (!selectedSong || !patch) return;
+				if (patch.title != null && patch.title.trim()) selectedSong.title = patch.title.trim();
+				if (patch.titleEn != null) selectedSong.titleEn = patch.titleEn.trim();
+				if (patch.unit != null) selectedSong.unit = patch.unit.trim();
+				selectedSong.credits = Object.assign({}, selectedSong.credits || {}, patch.credits || {});
+				if (patch.poster !== undefined) selectedSong.poster = patch.poster || selectedSong.jacket;
+				if (patch.bgVideo !== undefined) selectedSong.bgVideo = patch.bgVideo || "";
+				if (selectedDiff) {
+					if (patch.diff) selectedDiff.diff = String(patch.diff).toUpperCase();
+					if (patch.level != null && +patch.level > 0) selectedDiff.level = +patch.level;
+				}
+				saveSongMetaOverride(selectedSong);
+				renderList();
+				renderDetail();
+			},
+			importPackSong(pack) {
+				if (!pack || !pack.chart) return null;
+				const diffName = String(pack.diff || pack.chart.Difficulty || "EXPERT").toUpperCase();
+				const levelNum = +(pack.level || pack.chart.Level || 15) || 15;
+				const song = {
+					id: "pack_" + Date.now(),
+					title: pack.title || "导入谱面",
+					titleEn: pack.titleEn || "",
+					unit: pack.unit || "",
+					jacket: pack.poster || "assets/jacket_red_garden.png",
+					poster: pack.poster || "assets/song_posters/live_stage_sample.png",
+					bgVideo: pack.bgVideo || "",
+					audio: pack.audio || "",
+					sourceType: pack.audio ? "local_audio" : "chart_only",
+					chartOffset: +(pack.chartOffset || 0) || 0,
+					credits: pack.credits || { lyric: "", compose: "", arrange: "", vocal: "" },
+					keyCount: +(pack.keyCount || 9) || 9,
+					_custom: true,
+					_customChart: pack.chart,
+					diffs: [{ diff: diffName, level: levelNum, chart: CUSTOM_CHART_PATH }]
+				};
+				songs.push(song);
+				saveCustomSongs();
+				selectSong(song);
+				return song;
+			}
+		};
+		const backLobbyBtn = $("#btn_back_lobby");
+		if (backLobbyBtn) backLobbyBtn.onclick = returnToLobby;
 		$("#btn_menu_back").onclick = returnToLobby;
 		$("#btn_loading_back").onclick = returnToLobby;
 		const loadingJudge = $("#loading_judge_line");

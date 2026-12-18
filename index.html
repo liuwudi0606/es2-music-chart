@@ -1,9 +1,9 @@
 <html lang="zh-Hans">
 	<head>
 		<title>偶像梦幻祭2 Music 本地谱面工具</title>
-		<link rel="stylesheet" href="css/main.css?v=29">
-		<link rel="stylesheet" href="css/lobby.css?v=21">
-		<link rel="stylesheet" href="css/chart_editor.css?v=8">
+		<link rel="stylesheet" href="css/main.css?v=30">
+		<link rel="stylesheet" href="css/lobby.css?v=22">
+		<link rel="stylesheet" href="css/chart_editor.css?v=9">
 		<meta charset="utf-8">
 		<meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width, viewport-fit=cover" />
 		<meta name="screen-orientation" content="landscape">
@@ -24,24 +24,14 @@
 				<div class="lobby-brand">偶像梦幻祭2 · Music 本地谱面工具</div>
 				<div class="lobby-actions">
 					<button type="button" id="btn_add_chart" title="新建原创谱面">＋ 新建</button>
-					<button type="button" class="ghost" id="btn_open_settings">播放设置</button>
+					<button type="button" class="ghost" id="btn_open_settings">游戏设置</button>
 					<button type="button" class="ghost" id="btn_open_guide">谱面格式</button>
-					<button type="button" class="ghost" id="btn_open_editor">官方谱编辑器</button>
+					<button type="button" class="ghost" id="btn_open_editor">谱面编译</button>
 				</div>
 			</div>
 			<div class="lobby-body">
 				<div class="song-list" id="song_list"></div>
 				<div class="song-detail" id="song_detail"></div>
-				<div class="lobby-stage" aria-hidden="true">
-					<img src="assets/official_notes/notes_a_tap.png" alt="">
-					<img src="assets/official_notes/notes_a_longtap.png" alt="">
-					<img src="assets/official_notes/notes_a_swipe_left.png" alt="">
-					<img src="assets/official_notes/notes_a_swipe_right.png" alt="">
-					<img src="assets/official_notes/notes_a_skill.png" alt="">
-					<img src="assets/official_notes/notes_a_dia.png" alt="">
-					<img src="assets/official_notes/notes_a_swipe_top.png" alt="">
-					<span class="hint">可先点「播放设置」调速度/延迟 · 确定后也会先出设置再开打</span>
-				</div>
 			</div>
 		</div>
 		<div id="loading_screen" class="hidden">
@@ -90,7 +80,7 @@
 		<div id="editor_panel" class="hidden">
 			<div class="editor-toolbar">
 				<button type="button" class="ghost panel-back-inline" id="btn_editor_back">← 返回</button>
-				<strong>官方谱面编辑器</strong>
+				<strong>谱面编译</strong>
 				<span id="editor_meta" class="editor-meta"></span>
 				<button type="button" id="btn_editor_undo" title="Ctrl+Z">撤销</button>
 				<button type="button" id="btn_editor_redo" title="Ctrl+Y">重做</button>
@@ -99,9 +89,11 @@
 				<button type="button" id="btn_editor_play">保存并试玩</button>
 				<button type="button" id="btn_editor_close" class="ghost">关闭</button>
 			</div>
-			<div class="editor-transport" title="播放条常显；其余进右侧侧栏">
+			<div class="editor-transport">
 				<input type="file" id="editor_bgm_file" accept="audio/*,.mp3,.wav,.ogg,.m4a" hidden>
-				<button type="button" id="btn_editor_bgm_play" title="空格">▶</button>
+				<input type="file" id="editor_import_file" accept=".json,.txt,.es2pack.json,application/json,text/plain" hidden>
+				<input type="file" id="editor_bg_file" accept="image/*,video/*" hidden>
+				<button type="button" id="btn_editor_bgm_play" class="editor-play-big" title="空格播放/暂停">▶</button>
 				<span id="editor_bgm_time" class="editor-bgm-time">00:00.000</span>
 				<button type="button" id="btn_editor_to_first" title="红线与 BGM 回到谱面 0">回首拍</button>
 				<audio id="editor_bgm_audio" preload="auto"></audio>
@@ -163,7 +155,7 @@
 						<div class="editor-rail-body editor-bgm-bar">
 							<button type="button" id="btn_editor_bgm">加载 BGM</button>
 							<label>首拍偏移ms <input type="number" id="editor_audio_offset" value="0" step="1" style="width:72px"></label>
-							<button type="button" id="btn_editor_mark_t" title="播放时按 T">T 钉首拍</button>
+							<button type="button" id="btn_editor_mark_t" title="播放时按 T 标记首拍">首拍</button>
 							<button type="button" id="btn_editor_loop_a" title="把当前播放头设为循环起点">循环A</button>
 							<button type="button" id="btn_editor_loop_b" title="把当前播放头设为循环终点，播到 B 跳回 A">循环B</button>
 							<button type="button" id="btn_editor_loop_clear" class="ghost">清循环</button>
@@ -173,6 +165,41 @@
 						<summary>音符工具</summary>
 						<div class="editor-rail-body">
 							<div id="editor_tools" class="editor-tools"></div>
+							<button type="button" id="btn_editor_long_done" class="ghost" style="width:100%" hidden>完成当前长条 (Esc)</button>
+						</div>
+					</details>
+					<details class="editor-rail-sec" data-sec="meta" id="editor_meta_sec">
+						<summary>曲目信息 / 难度 / 背景</summary>
+						<div class="editor-rail-body editor-meta-form">
+							<div class="editor-diff-group" id="editor_diff_group">
+								<button type="button" class="diff-btn diff-easy" data-diff="EASY">EASY</button>
+								<button type="button" class="diff-btn diff-normal" data-diff="NORMAL">NORMAL</button>
+								<button type="button" class="diff-btn diff-hard" data-diff="HARD">HARD</button>
+								<button type="button" class="diff-btn diff-expert" data-diff="EXPERT">EXPERT</button>
+								<button type="button" class="diff-btn diff-special" data-diff="SPECIAL">SPECIAL</button>
+							</div>
+							<label class="editor-field"><span>等级 Lv.</span><input type="number" id="editor_level" min="1" max="99" step="1" value="8"></label>
+							<label class="editor-field"><span>曲名</span><input type="text" id="editor_song_title" placeholder="歌曲名称"></label>
+							<label class="editor-field"><span>罗马音</span><input type="text" id="editor_song_romaji" placeholder="Romaji / 英文名"></label>
+							<label class="editor-field"><span>作词</span><input type="text" id="editor_credit_lyric" placeholder="作词"></label>
+							<label class="editor-field"><span>作曲</span><input type="text" id="editor_credit_compose" placeholder="作曲"></label>
+							<label class="editor-field"><span>编曲</span><input type="text" id="editor_credit_arrange" placeholder="编曲"></label>
+							<label class="editor-field"><span>演唱</span><input type="text" id="editor_credit_vocal" placeholder="演唱 / 组合"></label>
+							<div class="editor-bg-row">
+								<button type="button" id="btn_editor_bg_upload">上传背景图/视频</button>
+								<button type="button" id="btn_editor_bg_clear" class="ghost">清除背景</button>
+								<span id="editor_bg_label" class="editor-bg-label">默认背景</span>
+							</div>
+						</div>
+					</details>
+					<details class="editor-rail-sec" data-sec="bpm" id="editor_bpm_sec">
+						<summary>BPM / 变速</summary>
+						<div class="editor-rail-body editor-bpm-wrap">
+							<div class="editor-subhead"><span>BPM 分段</span><button type="button" id="btn_editor_add_bpm" class="ghost">+ 加一段</button></div>
+							<div id="editor_bpm_list" class="editor-kv-list"></div>
+							<button type="button" id="btn_editor_bpm_snap" class="ghost" style="width:100%">按首段 BPM 设 1/4 拍吸附</button>
+							<div class="editor-subhead" style="margin-top:6px"><span>变速点 (G&gt;)</span><button type="button" id="btn_editor_add_spd" class="ghost">+ 加变速</button></div>
+							<div id="editor_spd_list" class="editor-kv-list"></div>
 						</div>
 					</details>
 					<details class="editor-rail-sec" data-sec="ens" title="对应官方 LiveSceneInformation：ensemble_time_*_time（毫秒，与 Note.Time 同轴）">
@@ -182,18 +209,21 @@
 							<label>End <input type="number" id="editor_ens_end" step="1" placeholder="ms"></label>
 							<label>SuccessEnd <input type="number" id="editor_ens_success" step="1" placeholder="ms"></label>
 							<button type="button" id="btn_editor_ens_apply" class="ghost">应用</button>
-							<span class="editor-ens-hint">Start→Type5 灌槽 · Type5→End 演出空窗 · 成功可播到 SuccessEnd</span>
 						</div>
 					</details>
 					<details class="editor-rail-sec" data-sec="json" id="editor_json_sec">
-						<summary>JSON / 检查 <span id="editor_json_badge" class="editor-rail-badge" hidden></span></summary>
+						<summary>导入 / 导出 / 检查 <span id="editor_json_badge" class="editor-rail-badge" hidden></span></summary>
 						<div class="editor-rail-body editor-side">
 							<div class="editor-rail-actions">
-								<button type="button" id="btn_editor_check">检查</button>
-								<button type="button" id="btn_editor_download" class="ghost">导出 JSON</button>
-								<button type="button" id="btn_editor_json" class="ghost" title="展开/收起本栏">收起 JSON</button>
+								<button type="button" id="btn_editor_import">导入谱面/整包</button>
+								<button type="button" id="btn_editor_pack">打包导出整包</button>
+								<button type="button" id="btn_editor_download" class="ghost">导出官方 JSON</button>
+								<button type="button" id="btn_editor_download_esm" class="ghost">导出同人格式</button>
+								<button type="button" id="btn_editor_copy_json" class="ghost">复制 JSON</button>
+								<button type="button" id="btn_editor_check" class="ghost">检查</button>
+								<button type="button" id="btn_editor_json" class="ghost" hidden>收起 JSON</button>
 							</div>
-							<textarea id="editor_json" spellcheck="false" placeholder="官方 Chart JSON"></textarea>
+							<textarea id="editor_json" spellcheck="false" placeholder="可粘贴官方 Chart JSON 或同人网页谱面文本，修改后失焦应用"></textarea>
 							<div id="editor_qc" class="editor-qc"></div>
 						</div>
 					</details>
@@ -266,7 +296,19 @@
 				</ol>
 			</div>
 		</div>
-		<button type="button" id="btn_back_lobby" title="返回选歌">← 返回选歌</button>
+		<div id="live_pause_modal" class="live-chart-end-modal hidden" role="dialog" aria-modal="true">
+			<div class="live-chart-end-card live-pause-card">
+				<h2 class="live-pause-title">已暂停</h2>
+				<div class="live-pause-actions">
+					<button type="button" id="live_pause_resume">继续游玩</button>
+					<button type="button" id="live_pause_restart" class="ghost">重新开始</button>
+					<button type="button" id="live_pause_exit" class="ghost danger">退出返回选歌</button>
+				</div>
+			</div>
+		</div>
+		<div id="live_resume_countdown" class="live-resume-countdown hidden" aria-live="assertive">
+			<span id="live_resume_num">3</span>
+		</div>
 		<div id="live_chart_end_modal" class="live-chart-end-modal hidden" role="dialog" aria-modal="true">
 			<div class="live-chart-end-card">
 				<p id="live_chart_end_msg">本难度谱面已结束，歌曲仍在播放。</p>
@@ -435,8 +477,8 @@
 		<!-- END SE -->
 		<div id="live_bg" aria-hidden="true">
 			<img id="live_bg_img" src="assets/stage_bg.jpg" alt="">
+			<video id="live_bg_video" muted loop playsinline hidden></video>
 			<div class="live-bg-veil"></div>
-			<div class="live-bg-ring"></div>
 		</div>
 		<div id="brightness_mask"></div>
 		<div id="board" draggable="false">
@@ -455,6 +497,16 @@
 							<circle cx="1250" cy="1250" r="800" fill="white" />
 							<circle cx="1250" cy="1250" r="95" fill="black" />
 						</mask>
+						<linearGradient id="hold_grad" x1="0%" y1="0%" x2="0%" y2="100%">
+							<stop offset="0%" stop-color="#fff8d6" stop-opacity="0.92" />
+							<stop offset="50%" stop-color="#ffffff" stop-opacity="0.88" />
+							<stop offset="100%" stop-color="#ffe78a" stop-opacity="0.95" />
+						</linearGradient>
+						<linearGradient id="hold_grad_active" x1="0%" y1="0%" x2="0%" y2="100%">
+							<stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+							<stop offset="50%" stop-color="#fff2a8" stop-opacity="0.98" />
+							<stop offset="100%" stop-color="#ffd54f" stop-opacity="1" />
+						</linearGradient>
 					</defs>
 					<!-- WebKit/iPad：用属性 mask，style mask 常失效导致长条穿心 -->
 					<g mask="url(#main_region)">
@@ -503,7 +555,11 @@
 					</svg>
 					<div id="ensemble_sp" class="support" hidden>♪ SUPPORT</div>
 				</div>
-				<div id="score">
+				<div id="score" class="official-score-bar">
+					<img class="score-bar-base" src="assets/official_notes/musicgame_bar_base_score_9s.png" alt="" draggable="false">
+					<div class="score-bar-fill-clip" id="score_bar_fill_clip">
+						<img id="score_bar_fill_img" src="assets/official_notes/musicgame_bar_score1.png" alt="" draggable="false">
+					</div>
 					<svg viewBox="0 0 993 60">
 						<defs>
 							<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -565,30 +621,32 @@
 			<div class="container menu-theme">
 				<div class="menu-toolbar">
 					<button type="button" class="menu-back" id="btn_menu_back">← 返回选歌</button>
-					<div class="menu-title">播放设置</div>
+					<div class="menu-title">游戏设置</div>
 					<span class="spacer"></span>
 				</div>
 				<div class="scroll">
-					<div class="header" data-translate="VIDEO_SETTINGS">视频设置</div>
-					<div class="subtitle" data-translate="SOURCE">来源</div>
-					<div class="row-group">
-						<select id="setting_src_type" data-storable>
-							<option value="yt">YouTube</option>
-							<option value="local_video" data-translate="LOCAL_VIDEO">本地视频</option>
-							<option value="local_audio" data-translate="LOCAL_AUDIO">本地音频</option>
-						</select>
-						<form class="setting-src-types" id="setting_yt" class="row">
-							https://youtube.com/watch?v=<input type="text" id="yt_videoid" name="yt_videoid" maxlength="11" pattern="[0-9A-Za-z_-]{11}" required data-storable>
-							<button data-translate="LOAD">加载</button>
-						</form>
-						<form class="setting-src-types" id="setting_local_video" class="row">
-							<input type="file" id="local_video_path" name="local_video_path" required>
-							<button data-translate="LOAD">加载</button>
-						</form>
-						<form class="setting-src-types" id="setting_local_audio" class="row">
-							<input type="file" id="local_audio_path" name="local_audio_path" required>
-							<button data-translate="LOAD">加载</button>
-						</form>
+					<div hidden aria-hidden="true">
+						<div class="header" data-translate="VIDEO_SETTINGS">视频设置</div>
+						<div class="subtitle" data-translate="SOURCE">来源</div>
+						<div class="row-group">
+							<select id="setting_src_type" data-storable>
+								<option value="yt">YouTube</option>
+								<option value="local_video" data-translate="LOCAL_VIDEO">本地视频</option>
+								<option value="local_audio" data-translate="LOCAL_AUDIO">本地音频</option>
+							</select>
+							<form class="setting-src-types" id="setting_yt" class="row">
+								https://youtube.com/watch?v=<input type="text" id="yt_videoid" name="yt_videoid" maxlength="11" pattern="[0-9A-Za-z_-]{11}" required data-storable>
+								<button data-translate="LOAD">加载</button>
+							</form>
+							<form class="setting-src-types" id="setting_local_video" class="row">
+								<input type="file" id="local_video_path" name="local_video_path" required>
+								<button data-translate="LOAD">加载</button>
+							</form>
+							<form class="setting-src-types" id="setting_local_audio" class="row">
+								<input type="file" id="local_audio_path" name="local_audio_path" required>
+								<button data-translate="LOAD">加载</button>
+							</form>
+						</div>
 					</div>
 					<div class="subtitle" data-translate="BRIGHTNESS">亮度</div>
 					<div class="row-group">
@@ -643,18 +701,10 @@
 							<button id="fs" data-translate="DISABLED">禁用</button>
 						</div>
 					</div>
-					<div class="subtitle">流畅模式</div>
-					<div class="row-group">
-						<div class="row">
-							<select id="perf_mode" data-storable>
-								<option value="auto" selected>自动（平板/手机默认开）</option>
-								<option value="on">始终开启</option>
-								<option value="off">关闭</option>
-							</select>
-						</div>
-						<div class="row">
-							<span style="opacity:.75;font-size:12px;line-height:1.45">关模糊背景、发光滤镜与打击特效，减轻平板卡顿；桌面可关。</span>
-						</div>
+					<div hidden aria-hidden="true">
+						<select id="perf_mode">
+							<option value="off" selected>关闭</option>
+						</select>
 					</div>
 					<div class="header" data-translate="PLAYBACK_SETTINGS">谱面播放设置</div>
 					<div class="subtitle" data-translate="HI_SPEED">谱面速度</div>
@@ -666,14 +716,11 @@
 					<div class="subtitle" data-translate="OFFSET">谱面延迟</div>
 					<div class="row-group">
 						<div class="row">
-							-3.000s <input type="range" min="-3" max="3" step="0.01" value="0" class="settings" id="offset" data-storable> 3.000s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
+							-3.000s <input type="range" min="-3" max="3" step="0.005" value="0" class="settings" id="offset" data-storable> 3.000s <label class="range-value" data-value="offset" data-format="_s" data-fixed="3"></label>
 						</div>
 						<div class="row offset-cal-row">
 							<button type="button" id="offset_calibrate">打击延迟校准</button>
 							<button type="button" id="offset_reset" class="ghost">重置为 0</button>
-						</div>
-						<div class="row">
-							<span style="opacity:.75;font-size:12px;line-height:1.45">不同设备扬声器/耳机延迟差很多，请用校准听拍点击测出来；测完仍可微调滑条（正值=谱面更早）。曲目另有 chartOffset 叠加。</span>
 						</div>
 					</div>
 					<div class="subtitle">判定线样式</div>
@@ -691,9 +738,6 @@
 							<div class="note-skin-preview" aria-live="polite">
 								<img id="judge_line_preview_img" src="assets/official_notes/line_preview_A.png" alt="判定线预览" draggable="false">
 							</div>
-						</div>
-						<div class="row">
-							<span style="opacity:.75;font-size:12px;line-height:1.45">官服 JudgeLineType：A/B 有完整弧条+键位；April 仅有设置预览图，Live 暂用相近弧皮。</span>
 						</div>
 					</div>
 					<div class="subtitle">音符样式</div>
@@ -899,22 +943,22 @@
 						</div>
 					</div>
 					<div class="header" data-translate="CHART_SETTINGS">谱面设置</div>
-					<div class="subtitle" data-translate="CHART_DIFFICULTY">谱面难度</div>
-					<div class="row-group">
-						<div class="row">
-							<select id="chart_diff" data-storable>
-								<option value="0">Easy</option>
-								<option value="1">Normal</option>
-								<option value="2">Hard</option>
-								<option value="3" selected>Expert</option>
-								<option value="4">Special（极难 / Amazing）</option>
-							</select>
-							Lv. 1 <input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable> Lv. 30+ <label class="range-value" data-value="chart_lvl" data-format="Lv. _+"></label>
-						</div>
+					<div hidden aria-hidden="true">
+						<select id="chart_diff" data-storable>
+							<option value="0">Easy</option>
+							<option value="1">Normal</option>
+							<option value="2">Hard</option>
+							<option value="3" selected>Expert</option>
+							<option value="4">Special（极难 / Amazing）</option>
+						</select>
+						<input type="range" min="1" max="31" step="0.5" value="24" class="settings" id="chart_lvl" data-storable>
 					</div>
-					<div class="subtitle">谱面调试（官方谱自动填充，一般不用改）</div>
-					<textarea id="chart" rows="6"></textarea>
-					<div id="chart_show" class="code-area" tabindex="0"></div>
+					<div class="subtitle">谱面</div>
+					<details class="menu-chart-fold">
+						<summary>展开查看谱面源码</summary>
+						<textarea id="chart" rows="6"></textarea>
+						<div id="chart_show" class="code-area" tabindex="0"></div>
+					</details>
 				</div>
 			</div>
 			<button id="close_menu" data-translate="CLOSE_N_PLAY">关闭并播放</button>
@@ -944,12 +988,12 @@
 	<script src="js/jquery.min.js"></script>
 	<script src="js/landscape.js?v=1"></script>
 	<script src="js/global.js?v=9"></script>
-	<script src="js/VideoSource.js?v=9"></script>
-	<script src="js/official_chart.js?v=5"></script>
+	<script src="js/VideoSource.js?v=10"></script>
+	<script src="js/official_chart.js?v=6"></script>
 	<script src="js/official_judge.js?v=2"></script>
-	<script src="js/chart_editor.js?v=10"></script>
+	<script src="js/chart_editor.js?v=11"></script>
 	<script src="js/offset_calibrate.js?v=3"></script>
 	<script src="https://www.youtube.com/iframe_api"></script>
-	<script src="js/esm.js?v=41" defer></script>
-	<script src="js/lobby.js?v=23" defer></script>
+	<script src="js/esm.js?v=42" defer></script>
+	<script src="js/lobby.js?v=24" defer></script>
 </html>

@@ -291,11 +291,38 @@
 			}
 		}
 
+		const track0 = Array.isArray(chart.SpeedEvents)
+			? chart.SpeedEvents
+				.filter((s) => s && Number.isFinite(+s.timeMs) && Number.isFinite(+s.speed))
+				.map((s) => ({ start: (+s.timeMs) / 1000, speed: +s.speed }))
+				.sort((a, b) => a.start - b.start)
+			: [];
+
+		if (track0.length) {
+			const warpTime = (t) => {
+				let res = t;
+				for (let j = 0; j < track0.length; j++) {
+					const segStart = track0[j].start;
+					if (segStart >= t) break;
+					const segEnd = j + 1 < track0.length ? Math.min(t, track0[j + 1].start) : t;
+					res += (segEnd - segStart) * (track0[j].speed - 1);
+				}
+				return res;
+			};
+			for (const note of notes) {
+				note.scrollTime = warpTime(note.time);
+				note.headScrollTime = warpTime(note.headTime);
+				if (Array.isArray(note.followPath)) {
+					note.followPath = note.followPath.map(([ft, fp]) => [warpTime(ft), fp]);
+				}
+			}
+		}
+
 		notes.sort((a, b) => a.headScrollTime - b.headScrollTime);
 
 		return {
 			notes,
-			tracks: { "0": [] },
+			tracks: { "0": track0 },
 			numLanes: playLanes,
 			stopTime: Math.ceil(lastTime + 4),
 			ensembleStart,
@@ -399,7 +426,23 @@
 		const lines = [];
 		lines.push(`${stateAware.diff}_LEVEL_${stateAware.level}`);
 		lines.push(`lane=${stateAware.numLanes}`);
-		lines.push(`1#0.000:4:120`);
+		if (Array.isArray(chart.BpmSections) && chart.BpmSections.length) {
+			chart.BpmSections.forEach((sec, idx) => {
+				const st = ((+sec.startMs || 0) / 1000).toFixed(3);
+				const cr = +sec.crots || 4;
+				const bp = +sec.bpm || 120;
+				lines.push(`${idx + 1}#${st}:${cr}:${bp}`);
+			});
+		} else {
+			lines.push(`1#0.000:4:120`);
+		}
+		if (Array.isArray(chart.SpeedEvents) && chart.SpeedEvents.length) {
+			const sortedSpd = chart.SpeedEvents.slice().sort((a, b) => (+a.timeMs || 0) - (+b.timeMs || 0));
+			sortedSpd.forEach((sp, idx) => {
+				const tSec = ((+sp.timeMs || 0) / 1000).toFixed(3);
+				lines.push(`${idx === 0 ? "G0" : ""}>${tSec}@${+sp.speed || 1}`);
+			});
+		}
 		const laneCount = +chart.LaneCount || 15;
 		const notes = chart.Notes.slice().sort((a, b) => a.Id - b.Id || a.Time - b.Time);
 		const children = new Map();
@@ -413,9 +456,18 @@
 		const emittedChild = new Set();
 		let lastTime = 0;
 		function emitAbsolute(ms, token, asFollow) {
-			lastTime = +ms;
+			lastTime = Math.max(lastTime, +ms || 0);
 			if (asFollow) lines.push(`=${formatSec(ms)}${token}`);
 			else lines.push(`${formatSec(ms)}${token}`);
+		}
+		function collectChain(headId, out) {
+			const kids = children.get(headId) || [];
+			for (const k of kids) {
+				if (emittedChild.has(k.Id)) continue;
+				emittedChild.add(k.Id);
+				out.push(k);
+				collectChain(k.Id, out);
+			}
 		}
 		for (const n of notes) {
 			if (emittedChild.has(n.Id)) continue;
@@ -424,15 +476,19 @@
 			const typ = +n.Type;
 			if (typ === 5) {
 				const t = +n.Time;
-				lines.push(`${formatSec(Math.max(0, t - 8000))}?`);
+				const es = chart.EnsembleTimeStartTime != null ? +chart.EnsembleTimeStartTime : Math.max(0, t - 8000);
+				const ee = chart.EnsembleTimeEndTime != null ? +chart.EnsembleTimeEndTime : t + 500;
+				lines.push(`${formatSec(es)}?`);
 				emitAbsolute(t, "!");
-				lines.push(`${formatSec(t + 500)}~`);
+				lines.push(`${formatSec(ee)}~`);
 				continue;
 			}
 			if (typ === 4 || children.has(n.Id)) {
 				emitAbsolute(n.Time, noteToken(typ === 4 ? 4 : 1, pos, n.FlickDirection), false);
-				for (const k of children.get(n.Id) || []) {
-					emittedChild.add(k.Id);
+				const chain = [];
+				collectChain(n.Id, chain);
+				chain.sort((a, b) => a.Time - b.Time || a.Id - b.Id);
+				for (const k of chain) {
 					const kp = toPos(k.Lane, laneCount);
 					const kt = +k.Type;
 					const token =
@@ -447,6 +503,127 @@
 		}
 		lines.push(`stop=${Math.ceil(lastTime / 1000 + 4)}`);
 		return lines.join("\n") + "\n";
+	}
+
+	/** 解析同人网页（esmchartplayer / ESM谱面编辑器）谱面文本为官方 Chart JSON */
+	function fromEsmText(rawText) {
+		const text = String(rawText || "").replace(/^\uFEFF/, "");
+		const diffM = /\b(EASY|NORMAL|HARD|EXPERT|SPECIAL)_LEVEL_(\d+(?:\.5)?)/i.exec(text);
+		const diff = diffM ? diffM[1].toUpperCase() : "EXPERT";
+		const level = diffM ? Math.round(+diffM[2]) : 15;
+		const laneM = /\blane\s*=\s*(\d+)/i.exec(text);
+		const playLanes = laneM ? +laneM[1] : 9;
+		const laneCount = playLanes <= 6 ? 6 : 15;
+
+		const secMap = new Map();
+		const bpmSections = [];
+		const speedEvents = [];
+		const notes = [];
+		let ensStart = null, ensEnd = null;
+		let nid = 1;
+		let curSec = 1;
+		let curBar = 0;
+		let curBeat = 0;
+		let lastTimeSec = 0;
+		let lastNoteId = 0;
+
+		const tokenRe = /(?:(\d+)#(-?\d+(?:\.\d+)?):(\d+(?:\.\d+)?):(\d+(?:\.\d+)?))|(?:G\d+)?([>=])?(?:(?:(\d+)#)?(?:(\d+)_)?(\d+(?:\.\d+)?)(?:\+(\d+)\/(\d+))?)?(?:(@)([OSLRUD])(-?\d+(?:\.\d+)?)|([!?~])|@(-?\d+(?:\.\d+)?))/gi;
+
+		function calcSecTime(secNo, bar, beat, num, den) {
+			const s = secMap.get(secNo) || { start: 0, crots: 4, bpm: 120 };
+			const frac = den ? (num / den) : 0;
+			return s.start + (bar * s.crots + beat + frac) * 60 / s.bpm;
+		}
+
+		// 逐行去注释并扫描
+		const clean = text.replace(/\/\/[^\n]*/g, "");
+		let m;
+		while ((m = tokenRe.exec(clean)) !== null) {
+			if (m[1]) {
+				const no = +m[1], st = +m[2], cr = +m[3], bp = +m[4];
+				if (bp > 0) {
+					secMap.set(no, { start: st, crots: cr, bpm: bp });
+					bpmSections.push({ startBar: bpmSections.length ? 1 : 1, startMs: Math.round(st * 1000), crots: cr, bpm: bp });
+					curSec = no;
+					curBar = 0;
+					curBeat = 0;
+				}
+				continue;
+			}
+			const prefix = m[5] || "";
+			const hasTime = m[6] != null || m[7] != null || m[8] != null;
+			if (hasTime) {
+				if (m[6] != null) curSec = +m[6];
+				if (m[7] != null) curBar = +m[7];
+				if (m[8] != null) curBeat = +m[8];
+				const num = m[9] != null ? +m[9] : 0;
+				const den = m[10] != null ? +m[10] : 0;
+				// 如果只有数字且 secMap 为空或带小数超过 100ms 像绝对秒，检查是否 secMap 存在
+				if (secMap.has(curSec)) {
+					lastTimeSec = calcSecTime(curSec, curBar, curBeat, num, den);
+				} else {
+					lastTimeSec = curBeat;
+				}
+			}
+			const ms = Math.max(0, Math.round(lastTimeSec * 1000));
+			if (prefix === ">" && m[15] != null) {
+				speedEvents.push({ timeMs: ms, speed: +m[15] || 1 });
+				continue;
+			}
+			if (m[14]) {
+				const sym = m[14];
+				if (sym === "?") ensStart = ms;
+				else if (sym === "~") ensEnd = ms;
+				else if (sym === "!") {
+					const id = nid++;
+					notes.push({ Id: id, Type: 5, Time: ms, Lane: centerLane(laneCount), FlickDirection: 0, ParentId: 0, group_id: 0, volume: 100 });
+					lastNoteId = id;
+				}
+				continue;
+			}
+			if (m[11] === "@" && m[12]) {
+				const kind = m[12].toUpperCase();
+				const pos = +m[13];
+				const lane = fromPos(pos, laneCount);
+				const isFollow = prefix === "=" && lastNoteId > 0;
+				let type = 1, flick = 0;
+				if (kind === "S") type = 6;
+				else if (kind === "L") { type = isFollow ? 3 : 3; flick = 1; }
+				else if (kind === "R") { type = 3; flick = 2; }
+				else if (kind === "U") { type = 3; flick = 3; }
+				else if (kind === "D") { type = 3; flick = 4; }
+				else if (isFollow) { type = 7; }
+				if (isFollow) {
+					const prev = notes.find((x) => x.Id === lastNoteId);
+					if (prev && prev.Type === 1 && !prev.ParentId) prev.Type = 4;
+				}
+				const id = nid++;
+				notes.push({
+					Id: id,
+					Type: type,
+					Time: ms,
+					Lane: lane,
+					FlickDirection: flick,
+					ParentId: isFollow ? lastNoteId : 0,
+					group_id: 0,
+					volume: 100
+				});
+				lastNoteId = id;
+			}
+		}
+
+		const out = emptyChart({
+			Difficulty: diff.charAt(0) + diff.slice(1).toLowerCase(),
+			DifficultyType: (DIFF_INDEX[diff] != null ? DIFF_INDEX[diff] : 3) + 1,
+			Level: level,
+			LaneCount: laneCount
+		});
+		out.Notes = notes;
+		if (ensStart != null) out.EnsembleTimeStartTime = ensStart;
+		if (ensEnd != null) out.EnsembleTimeEndTime = ensEnd;
+		if (bpmSections.length) out.BpmSections = bpmSections;
+		if (speedEvents.length) out.SpeedEvents = speedEvents;
+		return out;
 	}
 
 	async function fetchOfficialOrText(path) {
@@ -464,6 +641,7 @@
 		isOfficialChartObject,
 		looksLikeOfficialJsonText,
 		toEsmText,
+		fromEsmText,
 		toPlayerState,
 		parseOfficialText,
 		fetchOfficialChart,

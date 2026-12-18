@@ -1123,3 +1123,15 @@ body.lobby-settings-open #menu .container.menu-theme {
     display: none !important;
   }
 }
+
+/* 5 种难度统一彩色标识（主页 & 编辑器共用） */
+.diff-easy { background: rgba(45, 168, 255, 0.22) !important; border-color: #38b6ff !important; color: #b8e6ff !important; }
+.diff-easy.active { background: #1e88e5 !important; color: #fff !important; }
+.diff-normal { background: rgba(56, 200, 120, 0.22) !important; border-color: #38c878 !important; color: #b8f5d2 !important; }
+.diff-normal.active { background: #26a65b !important; color: #fff !important; }
+.diff-hard { background: rgba(255, 168, 45, 0.22) !important; border-color: #ffa82d !important; color: #ffe0b2 !important; }
+.diff-hard.active { background: #ef820d !important; color: #fff !important; }
+.diff-expert { background: rgba(255, 77, 106, 0.22) !important; border-color: #ff4d6a !important; color: #ffc2cc !important; }
+.diff-expert.active { background: #e53955 !important; color: #fff !important; }
+.diff-special { background: rgba(186, 104, 255, 0.24) !important; border-color: #c77dff !important; color: #ebd4ff !important; }
+.diff-special.active { background: #9c42f4 !important; color: #fff !important; }

@@ -894,6 +894,15 @@ function showScore(score, difficulty) {
 		else if (scoreGaugeRect && scoreGaugeRect.attr) scoreGaugeRect.attr("width", w);
 		if (gaugeFill && gaugeFill[0]) gaugeFill[0].setAttribute("width", w);
 		else if (gaugeFill && gaugeFill.attr) gaugeFill.attr("width", w);
+		const clip = document.getElementById("score_bar_fill_clip");
+		if (clip) clip.style.width = Math.max(0, Math.min(97.6, (w / 975) * 97.6)) + "%";
+		const fillImg = document.getElementById("score_bar_fill_img");
+		if (fillImg) {
+			const want = (!isChallenge && score >= grades[4])
+				? "assets/official_notes/musicgame_bar_score2.png"
+				: "assets/official_notes/musicgame_bar_score1.png";
+			if (fillImg.getAttribute("src") !== want) fillImg.setAttribute("src", want);
+		}
 	}
 }
 
@@ -1049,7 +1058,7 @@ let volSP = 0, ensSP = 0, vol = 0.2;
 let skills = [];
 let asTimeout = null;
 let ensemble = -Infinity;
-let offset = 0, songChartOffset = 0, hiSpeed = 7, numLanes = 0, noteSize = 1;
+let offset = 0, songChartOffset = 0, hiSpeed = 7, numLanes = 0, noteSize = 0.7;
 
 /** 曲目级偏移（秒）：nowTime = audioTime + offset + songChartOffset */
 window.setSongChartOffset = function (sec) {
@@ -1435,7 +1444,10 @@ function popNote(note) {
 	else
 		noteIndex = (2 + note.isHoldHead) + 7 * 0;
 
-	noteContainer.prepend(note.noteElement = noteTemplates[noteIndex].cloneNode(true));
+	const el = noteTemplates[noteIndex].cloneNode(true);
+	if (note.follows && !note.isHoldHead)
+		el.classList.add("hold-tail-note");
+	noteContainer.prepend(note.noteElement = el);
 }
 
 function multiplier(x) {
@@ -1511,8 +1523,10 @@ function mainLoop(t1) {
 			&& notes[headCursor].follows
 			&& !notes[headCursor].holdSegmentElement) {
 			let w = document.createElementNS("http://www.w3.org/2000/svg", 'path');
-			w.setAttribute("fill", "#fff9");
-			w.setAttribute("stroke-width", 2, "#fff");
+			w.setAttribute("fill", "url(#hold_grad)");
+			w.setAttribute("stroke", "#ffffff");
+			w.setAttribute("stroke-width", "6");
+			w.setAttribute("stroke-linejoin", "round");
 			holdSegments.prepend(notes[headCursor].holdSegmentElement = w);
 		}
 	}
@@ -1652,11 +1666,12 @@ function mainLoop(t1) {
 					let mRaw = multiplier(trackTime[note.group] - t);
 					// 只取出生圆→判定线可见段；m>1 时头端会卡在判定线外且 r=56*m 越来越大变成白三角
 					let m = Math.max(1 / 3, Math.min(1, mRaw));
-					// 判定端保持原粗细；圆心端（尾部）更细、曲率更大（对照官服红圈）
-					let rPad = 56 * noteSize * (perf ? 0.85 : 1);
+					// 长条主体改回饱满粗度，仅在靠近圆心端（末尾）平滑收细
+					let rPad = 62 * noteSize;
 					let tipT = Math.max(0, Math.min(1, (m - 1 / 3) / (2 / 3)));
-					// 高次幂：大部分路段保持细，靠近判定线才快速加粗
-					let tipScale = 0.12 + 0.88 * Math.pow(tipT, 2.2);
+					let tipScale = tipT < 0.25
+						? (0.28 + 0.64 * Math.pow(tipT / 0.25, 1.35))
+						: (0.92 + 0.08 * tipT);
 					let d = 95 + 705 * (m - 1 / 3) * 1.5,
 						r = rPad * tipScale,
 						a = (270 + 120 * p / (numLanes - 1)) * Math.PI / 180,
@@ -1707,6 +1722,19 @@ function mainLoop(t1) {
 					}
 				}
 				note.holdSegmentElement.setAttribute("d", command1 + command2);
+				// 长条按住期间切换高亮渐变 + 周期特效光
+				const holdActiveNow = note.headTime <= nowTime && note.time > nowTime;
+				if (holdActiveNow) {
+					note.holdSegmentElement.setAttribute("fill", "url(#hold_grad_active)");
+					note.holdSegmentElement.classList.add("hold-active");
+					if (!note._lastHoldFxWall || (performance.now() - note._lastHoldFxWall) > 150) {
+						note._lastHoldFxWall = performance.now();
+						popTapEffect(note.pos, 1, 1);
+					}
+				} else {
+					note.holdSegmentElement.setAttribute("fill", "url(#hold_grad)");
+					note.holdSegmentElement.classList.remove("hold-active");
+				}
 				}
 				note._holdPathCached = true;
 				}
@@ -2233,17 +2261,117 @@ $("#close_menu").on("click", function() {
 	}
 })
 
+let livePaused = false;
+let resumeCountdownTimer = 0;
+
+function clearLivePauseUi() {
+	livePaused = false;
+	if (resumeCountdownTimer) {
+		clearInterval(resumeCountdownTimer);
+		resumeCountdownTimer = 0;
+	}
+	const pm = document.getElementById("live_pause_modal");
+	if (pm) pm.classList.add("hidden");
+	const cd = document.getElementById("live_resume_countdown");
+	if (cd) cd.classList.add("hidden");
+}
+
+function pauseLiveNow() {
+	if (livePaused) return;
+	livePaused = true;
+	clearTimeout(asTimeout);
+	asTimeout = null;
+	if (asRaf) {
+		cancelAnimationFrame(asRaf);
+		asRaf = 0;
+	}
+	holdSEPlaying = false;
+	stopHoldSeWa();
+	holdSE.each(function () { try { this.pause(); } catch (e) {} });
+	for (let k of Object.keys(touches)) delete touches[k];
+	const vs = activeVideoSource();
+	try {
+		if (vs && vs.player) {
+			if (typeof vs.player.pauseVideo === "function") vs.player.pauseVideo();
+			else if (typeof vs.player.stopVideo === "function") vs.player.stopVideo();
+		}
+	} catch (e) {}
+	try {
+		const bgv = document.getElementById("live_bg_video");
+		if (bgv && !bgv.hidden) bgv.pause();
+	} catch (e) {}
+	const pm = document.getElementById("live_pause_modal");
+	if (pm) pm.classList.remove("hidden");
+}
+
+function resumeLiveWithCountdown() {
+	const pm = document.getElementById("live_pause_modal");
+	if (pm) pm.classList.add("hidden");
+	const cd = document.getElementById("live_resume_countdown");
+	const numEl = document.getElementById("live_resume_num");
+	if (!cd || !numEl) {
+		livePaused = false;
+		const vs = activeVideoSource();
+		try { if (vs && vs.player && typeof vs.player.playVideo === "function") vs.player.playVideo(); } catch (e) {}
+		try { const bgv = document.getElementById("live_bg_video"); if (bgv && !bgv.hidden) bgv.play().catch(() => {}); } catch (e) {}
+		mainLoop();
+		return;
+	}
+	let left = 3;
+	numEl.textContent = String(left);
+	cd.classList.remove("hidden");
+	if (resumeCountdownTimer) clearInterval(resumeCountdownTimer);
+	resumeCountdownTimer = setInterval(function () {
+		left--;
+		if (left > 0) {
+			numEl.textContent = String(left);
+			return;
+		}
+		clearInterval(resumeCountdownTimer);
+		resumeCountdownTimer = 0;
+		cd.classList.add("hidden");
+		livePaused = false;
+		const vs = activeVideoSource();
+		try { if (vs && vs.player && typeof vs.player.playVideo === "function") vs.player.playVideo(); } catch (e) {}
+		try { const bgv = document.getElementById("live_bg_video"); if (bgv && !bgv.hidden) bgv.play().catch(() => {}); } catch (e) {}
+		if (!asRaf) mainLoop();
+	}, 1000);
+}
+
 $("#menu_btn").on("click", function() {
 	try {
 		const modal = document.getElementById("live_chart_end_modal");
 		if (modal) modal.classList.add("hidden");
 	} catch (e) {}
 	hideLiveResult();
-	$("#menu").show();
+	pauseLiveNow();
+});
+
+$("#live_pause_resume").on("click", function() {
+	resumeLiveWithCountdown();
+});
+
+$("#live_pause_restart").on("click", function() {
+	clearLivePauseUi();
 	stopLoop(true);
 	setComboVisible(false);
 	scoreUp.removeClass("in-effect");
 	endEnsembleTime(true);
+	$("#close_menu").trigger("click");
+});
+
+$("#live_pause_exit").on("click", function() {
+	clearLivePauseUi();
+	stopLoop(true);
+	setComboVisible(false);
+	scoreUp.removeClass("in-effect");
+	endEnsembleTime(true);
+	try {
+		const bgv = document.getElementById("live_bg_video");
+		if (bgv) bgv.pause();
+	} catch (e) {}
+	if (typeof window.backToLobby === "function") window.backToLobby();
+	else $("#menu").show();
 });
 // 本地工具默认进大厅；不要像原版播放器那样启动就弹出播放设置（会闪一帧）
 stopLoop(true);
@@ -2297,7 +2425,9 @@ $("#brightness").on("input", function() {
 });
 
 $("#note_size").on("input", function() {
-	document.documentElement.style.setProperty("--note-size", noteSize = this.value / 100);
+	// 需求：原来的 70% 对应游戏里的 100% 大小
+	const scaled = (+this.value / 100) * 0.7;
+	document.documentElement.style.setProperty("--note-size", noteSize = scaled);
 });
 
 $("#note_skin").on("change", function () {
