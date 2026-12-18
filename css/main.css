@@ -848,8 +848,9 @@ body.has-video-bg #live_bg .live-bg-ring {
 .gauge-c {left: calc(7.6 * var(--ruler));}
 .gauge-b {left: calc(30.3 * var(--ruler));}
 .gauge-a {left: calc(56.3 * var(--ruler));}
-.gauge-s {left: calc(93.8 * var(--ruler));}
-.gauge-sp {left: calc(94.6 * var(--ruler));}
+/* S / S+ 与 SVG 刻度线 p=0.975 对齐，用百分比随条宽缩放（与 esm.js markLeft 一致） */
+.gauge-s {left: calc(95.551% - 1.5 * var(--ruler));}
+.gauge-sp {left: calc(95.551% - 1.5 * var(--ruler));}
 
 @keyframes beat {
 	  0% {transform: translateX(-50%) scale(1.10);}

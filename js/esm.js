@@ -802,6 +802,11 @@ const SCORE_GRADES = [
 	[0, 72000, 240000, 432000, 720000, 2160000],
 	[0, 72000, 240000, 432000, 720000, 2160000]
 ];
+/** 刻度字母的 left：与 SVG 刻度线同一套坐标（viewBox 993，刻度 x = p*973+10），用百分比随条宽缩放 */
+function markLeft(p) {
+	const pct = ((p * 973 + 10) / 993) * 100;
+	return `calc(${pct.toFixed(3)}% - 1.5 * var(--ruler))`;
+}
 let _scoreUiReady = false;
 let _scoreUiOverS = false;
 let _scoreUiDiff = -1;
@@ -840,9 +845,9 @@ function ensureScoreGaugeChrome(difficulty, overS, challenge) {
 	if (challenge) {
 		gaugeFill.attr("fill", "url(#g4)");
 		gaugeS.show();
-		gaugeA.css({left: `calc(${0.8 * 97.3 - 1.5} * var(--ruler))`}).show();
-		gaugeB.css({left: `calc(${0.5 * 97.3 - 1.5} * var(--ruler))`}).show();
-		gaugeC.css({left: `calc(${0.3 * 97.3 - 1.5} * var(--ruler))`}).show();
+		gaugeA.css({left: markLeft(0.8)}).show();
+		gaugeB.css({left: markLeft(0.5)}).show();
+		gaugeC.css({left: markLeft(0.3)}).show();
 		grads.show();
 		gradS.attr("d", `M${0.975 * 973 + 10},10 l0,40 Z`);
 		gradA.attr("d", `M${0.8 * 973 + 10},10 l0,40 Z`);
@@ -854,9 +859,9 @@ function ensureScoreGaugeChrome(difficulty, overS, challenge) {
 		gaugeFill.attr("fill", "url(#g4)");
 		gaugeS.show();
 		gauge2.hide();
-		gaugeA.css({left: `calc(${grades[3] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
-		gaugeB.css({left: `calc(${grades[2] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
-		gaugeC.css({left: `calc(${grades[1] / grades[4] * 97.3 - 1.5} * var(--ruler))`}).show();
+		gaugeA.css({left: markLeft(grades[3] / grades[4])}).show();
+		gaugeB.css({left: markLeft(grades[2] / grades[4])}).show();
+		gaugeC.css({left: markLeft(grades[1] / grades[4])}).show();
 		grads.show();
 		// S 刻度在条末；此前未写 gradS，看起来像「积分条解不出来」
 		gradS.attr("d", `M${0.975 * 973 + 10},10 l0,40 Z`);
