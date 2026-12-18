@@ -1,5 +1,5 @@
 :root {
-	--note-size: 1;
+	--note-size: 0.7;
 }
 
 * {
@@ -383,8 +383,8 @@ body.has-video-bg #live_bg .live-bg-ring {
 	left: 0;
 	width: calc(28 * var(--note-size) * var(--ruler));
 	height: calc(28 * var(--note-size) * var(--ruler));
+	transform-origin: 0 0;
 	will-change: transform;
-	contain: layout style;
 }
 
 .note.note-img {

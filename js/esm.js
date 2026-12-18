@@ -1150,13 +1150,27 @@ let bpmTimings = {}, notes = [], ensembleStart = -1, ensembleNote = -1, ensemble
 let _activeNoteStart = 0;
 let _notePool = {};
 let _overlayCanvas = null, _overlayCtx = null, _overlayW = 0, _overlayH = 0, _overlayDpr = 1;
+let _lastViewportW = 0, _lastViewportH = 0;
 
 function syncOverlayCanvasSize() {
 	if (!_overlayCanvas) _overlayCanvas = document.getElementById("chart_overlay_canvas");
+	const vw = (_overlayCanvas && _overlayCanvas.clientWidth) || document.documentElement.clientWidth || window.innerWidth;
+	const vh = (_overlayCanvas && _overlayCanvas.clientHeight) || document.documentElement.clientHeight || window.innerHeight;
+	if (vw > 0 && vh > 0 && (vw !== _lastViewportW || vh !== _lastViewportH)) {
+		_lastViewportW = vw;
+		_lastViewportH = vh;
+		let nextRuler = vh / 100;
+		if (vw < 1.732 * vh) nextRuler = vw / 173.2;
+		if (Math.abs(nextRuler - ruler) > 0.001) {
+			ruler = nextRuler;
+			document.documentElement.style.setProperty("--ruler", ruler + "px");
+			invalidateLanePadCache();
+		}
+	}
 	if (!_overlayCanvas) return;
 	const dpr = Math.min(window.devicePixelRatio || 1, 2);
-	const w = Math.max(1, Math.round(window.innerWidth * dpr));
-	const h = Math.max(1, Math.round(window.innerHeight * dpr));
+	const w = Math.max(1, Math.round(vw * dpr));
+	const h = Math.max(1, Math.round(vh * dpr));
 	if (_overlayW !== w || _overlayH !== h || _overlayDpr !== dpr) {
 		_overlayCanvas.width = w;
 		_overlayCanvas.height = h;
@@ -1801,6 +1815,7 @@ function popNote(note) {
 		else noteContainer.append(el);
 	}
 	el.style.visibility = "visible";
+	note._isTail = isTail;
 	note.noteElement = el;
 }
 
@@ -1920,13 +1935,14 @@ function mainLoop(t1) {
 		}
 	}
 
-	const halfW = window.innerWidth * 0.5;
-	const originY = window.innerHeight * 0.5 - 40 * ruler;
+	syncOverlayCanvasSize();
+	const vw = _lastViewportW || window.innerWidth;
+	const vh = _lastViewportH || window.innerHeight;
+	const halfW = vw * 0.5;
+	const originY = vh * 0.5 - 40 * ruler;
 	const laneDenom = Math.max(1, numLanes - 1);
 	const deg2rad = Math.PI / 180;
 	const missLimit = (window.OfficialJudge && OfficialJudge.missAfterSec()) || 0.17;
-
-	syncOverlayCanvasSize();
 	const drawHolds = [];
 	const drawSimuls = [];
 	const simulDrawn = new Set();
@@ -1955,10 +1971,11 @@ function mainLoop(t1) {
 			if (!note.noteElement) {
 				popNote(note);
 			}
-			// 纯 GPU 合成层移动与缩放，0 Layout 重排、0 Paint 重绘
+			// 纯像素居中 + GPU 合成层缩放（transform-origin: 0 0），消除 Safari 百分比缓存偏移
 			const nx = halfW + radius * note._cosA * ruler;
 			const ny = originY - radius * note._sinA * ruler;
-			note.noteElement.style.transform = `translate3d(${nx.toFixed(1)}px,${ny.toFixed(1)}px,0) translate(-50%,-50%) scale(${m.toFixed(4)})`;
+			const halfNote = (note._isTail ? 9.5 : 14) * noteSize * ruler * m;
+			note.noteElement.style.transform = `translate3d(${(nx - halfNote).toFixed(1)}px,${(ny - halfNote).toFixed(1)}px,0) scale(${m.toFixed(4)})`;
 
 			if (note.simul && note.simul.length > 1 && !simulDrawn.has(note.simul)) {
 				simulDrawn.add(note.simul);
