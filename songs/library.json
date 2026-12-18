@@ -1,26 +1,291 @@
 {
   "songs": [
     {
-      "id": "huaran_xinxing",
-      "title": "焕然新星",
-      "titleEn": "Huaran Xinxing",
-      "unit": "官方 Live 谱",
-      "jacket": "assets/jacket_red_garden.png",
-      "poster": "assets/song_posters/live_stage_sample.png",
-      "audio": "songs/huaran_xinxing.mp3",
+      "id": "song10_meihuoju",
+      "title": "魅惑剧",
+      "titleEn": "魅惑劇",
+      "unit": "Valkyrie",
+      "jacket": "assets/song_posters/jacket_10.jpg",
+      "poster": "assets/song_posters/song_10.jpg",
+      "audio": "songs/song10_meihuoju.mp3",
       "sourceType": "local_audio",
-      "chartOffset": 0,
+      "chartOffset": -0.089,
       "credits": {
         "lyric": "",
         "compose": "",
         "arrange": "",
-        "vocal": ""
+        "vocal": "Valkyrie"
       },
       "diffs": [
         {
-          "diff": "EASY",
-          "level": 8,
-          "chart": "charts/official_format/live_焕然新星_song17_Easy_lv8.json"
+          "diff": "EXPERT",
+          "level": 28,
+          "chart": "charts/official_format/song10_meihuoju_Expert_lv28.json"
+        },
+        {
+          "diff": "SPECIAL",
+          "level": 30,
+          "chart": "charts/official_format/song10_meihuoju_Special_lv30.json"
+        }
+      ]
+    },
+    {
+      "id": "song120_fangzhou_zhiyu",
+      "title": "方舟之羽",
+      "titleEn": "Feathers of Ark",
+      "unit": "fine",
+      "jacket": "assets/song_posters/jacket_120.jpg",
+      "poster": "assets/song_posters/song_120.jpg",
+      "audio": "songs/song120_fangzhou_zhiyu.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "fine"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 27,
+          "chart": "charts/official_format/song120_fangzhou_zhiyu_Expert_lv27.json"
+        }
+      ]
+    },
+    {
+      "id": "song126_qiren_shengyan",
+      "title": "奇人盛宴之夜!!",
+      "titleEn": "Eccentric Party Night!!",
+      "unit": "五奇人",
+      "jacket": "assets/song_posters/jacket_126.jpg",
+      "poster": "assets/song_posters/song_126.jpg",
+      "audio": "songs/song126_qiren_shengyan.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "五奇人"
+      },
+      "diffs": [
+        {
+          "diff": "SPECIAL",
+          "level": 30,
+          "chart": "charts/official_format/song126_qiren_shengyan_Special_lv30.json"
+        }
+      ]
+    },
+    {
+      "id": "song203_yueru_jinqu",
+      "title": "越入禁区",
+      "titleEn": "KEEP OUT",
+      "unit": "Eden",
+      "jacket": "assets/song_posters/jacket_203.jpg",
+      "poster": "assets/song_posters/song_203.jpg",
+      "audio": "songs/song203_yueru_jinqu.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "Eden"
+      },
+      "diffs": [
+        {
+          "diff": "SPECIAL",
+          "level": 30,
+          "chart": "charts/official_format/song203_yueru_jinqu_Special_lv30.json"
+        }
+      ]
+    },
+    {
+      "id": "song205_shuangxing",
+      "title": "双星闪耀空中战",
+      "titleEn": "トゥウィンクル空中戦",
+      "unit": "2wink",
+      "jacket": "assets/song_posters/jacket_205.jpg",
+      "poster": "assets/song_posters/song_205.jpg",
+      "audio": "songs/song205_shuangxing.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "2wink"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 28,
+          "chart": "charts/official_format/song205_shuangxing_Expert_lv28.json"
+        },
+        {
+          "diff": "SPECIAL",
+          "level": 31,
+          "chart": "charts/official_format/song205_shuangxing_Special_lv31.json"
+        }
+      ]
+    },
+    {
+      "id": "song281_pojian_siming",
+      "title": "破茧嘶鸣",
+      "titleEn": "LOUDEST BUGS",
+      "unit": "红月",
+      "jacket": "assets/song_posters/jacket_281.jpg",
+      "poster": "assets/song_posters/song_281.jpg",
+      "audio": "songs/song281_pojian_siming.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "红月"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 29,
+          "chart": "charts/official_format/song281_pojian_siming_Expert_lv29.json"
+        }
+      ]
+    },
+    {
+      "id": "song286_daai_puzhao",
+      "title": "大爱普照之下万物终将轮回归来",
+      "titleEn": "大いなる愛の前に全ては巡り来る",
+      "unit": "Eden",
+      "jacket": "assets/song_posters/jacket_286.jpg",
+      "poster": "assets/song_posters/song_286.jpg",
+      "audio": "songs/song286_daai_puzhao.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "Eden"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 29,
+          "chart": "charts/official_format/song286_daai_puzhao_Expert_lv29.json"
+        }
+      ]
+    },
+    {
+      "id": "song289_jubian",
+      "title": "聚变",
+      "titleEn": "フュージョン / Fusion",
+      "unit": "DI:Verse",
+      "jacket": "assets/song_posters/jacket_289.jpg",
+      "poster": "assets/song_posters/song_289.jpg",
+      "audio": "songs/song289_jubian.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": -0.038,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "DI:Verse"
+      },
+      "diffs": [
+        {
+          "diff": "HARD",
+          "level": 24,
+          "chart": "charts/official_format/song289_jubian_Hard_lv24.json"
+        },
+        {
+          "diff": "EXPERT",
+          "level": 29,
+          "chart": "charts/official_format/song289_jubian_Expert_lv29.json"
+        },
+        {
+          "diff": "SPECIAL",
+          "level": 30,
+          "chart": "charts/official_format/song289_jubian_Special_lv30.json"
+        }
+      ]
+    },
+    {
+      "id": "song290_fragile",
+      "title": "Fragile",
+      "titleEn": "フラジール",
+      "unit": "ALKALOID with 东云彰人 & 青柳冬弥",
+      "jacket": "assets/song_posters/jacket_290.jpg",
+      "poster": "assets/song_posters/song_290.jpg",
+      "audio": "songs/song290_fragile.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "ALKALOID with 东云彰人 & 青柳冬弥"
+      },
+      "diffs": [
+        {
+          "diff": "NORMAL",
+          "level": 12,
+          "chart": "charts/official_format/song290_fragile_Normal_lv12.json"
+        },
+        {
+          "diff": "EXPERT",
+          "level": 27,
+          "chart": "charts/official_format/song290_fragile_Expert_lv27.json"
+        }
+      ]
+    },
+    {
+      "id": "song324_hongxin_huating",
+      "title": "红心花庭",
+      "titleEn": "RED GARDEN",
+      "unit": "fine",
+      "jacket": "assets/song_posters/jacket_324.jpg",
+      "poster": "assets/song_posters/song_324.jpg",
+      "audio": "songs/song324_hongxin_huating.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": -0.06,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "fine"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 29,
+          "chart": "charts/official_format/song324_hongxin_huating_Expert_lv29.json"
+        }
+      ]
+    },
+    {
+      "id": "song334_yuci_xiangyong",
+      "title": "于此相拥",
+      "titleEn": "EMBRACE",
+      "unit": "Eden",
+      "jacket": "assets/song_posters/jacket_334.jpg",
+      "poster": "assets/song_posters/song_334.jpg",
+      "audio": "songs/song334_yuci_xiangyong.mp3",
+      "sourceType": "local_audio",
+      "chartOffset": 0.0,
+      "credits": {
+        "lyric": "",
+        "compose": "",
+        "arrange": "",
+        "vocal": "Eden"
+      },
+      "diffs": [
+        {
+          "diff": "EXPERT",
+          "level": 24,
+          "chart": "charts/official_format/song334_yuci_xiangyong_Expert_lv24.json"
         }
       ]
     },

@@ -141,11 +141,12 @@
 
 		for (const n of notesIn) {
 			if (emittedChild.has(n.Id)) continue;
-			if (n.ParentId && +n.Type === 2) continue;
+			if (n.ParentId && +n.ParentId !== 0) continue;
 
 			const typ = +n.Type;
 			const time = msToSec(n.Time);
 			const pos = toPos(n.Lane, laneCount);
+			const group = +n.group_id || 0;
 			const flickDir = +n.FlickDirection === 2 ? 1 : +n.FlickDirection === 1 ? -1 : 0;
 
 			if (typ === 5) {
@@ -183,6 +184,7 @@
 					headTime: t,
 					type: 3,
 					pos: 0,
+					group,
 					isSkill: false,
 					isUDFlick: 0,
 					flickDir: 0
@@ -199,45 +201,56 @@
 					headTime: time,
 					type: 0,
 					pos,
+					group,
 					isSkill: typ === 6,
 					isHoldHead: true,
 					isUDFlick: 0,
 					flickDir: 0
 				});
 				let follow = [[time, pos]];
-				for (const k of kids) {
+				let prevAnchor = head;
+				for (let ki = 0; ki < kids.length; ki++) {
+					const k = kids[ki];
 					emittedChild.add(k.Id);
 					const kt = +k.Type;
 					const kTime = msToSec(k.Time);
 					const kPos = toPos(k.Lane, laneCount);
+					const kGroup = +k.group_id || group;
 					const isFlick = kt === 3 || kt === 8;
 					const kFlick = +k.FlickDirection === 2 ? 1 : +k.FlickDirection === 1 ? -1 : 0;
 
 					const followEnd = follow[follow.length - 1];
 					if (followEnd[1] === kPos) follow.push([kTime, kPos]);
 					else {
-						const count = Math.abs(kPos - followEnd[1]) * 4;
-						for (let i = 1, p = followEnd[1]; i <= count; i++) {
+						const count = Math.max(1, Math.round(Math.abs(kPos - followEnd[1]) * 4));
+						for (let i = 1; i <= count; i++) {
 							follow.push([
 								followEnd[0] + ((kTime - followEnd[0]) * i) / count,
-								(p += kPos < followEnd[1] ? -0.25 : 0.25)
+								followEnd[1] + ((kPos - followEnd[1]) * i) / count
 							]);
 						}
 					}
 
+					// Type=7 (Node) 为官方长条纯弯曲拐点，不计入 Combo；仅当它是最后一个节点时才兜底收尾
+					const isPureNode = kt === 7 && ki < kids.length - 1;
+					if (isPureNode) continue;
+
+					const segHeadTime = follow[0][0];
 					const child = pushNote({
 						time: kTime,
-						headTime: time,
+						headTime: segHeadTime,
 						type: isFlick ? 2 : 1,
 						pos: kPos,
+						group: kGroup,
 						isSkill: false,
 						isHoldHead: false,
-						follows: head,
+						follows: prevAnchor,
 						followPath: follow.slice(),
 						flickDir: isFlick ? kFlick : 0,
 						isUDFlick: kt === 8 ? 1 : 0
 					});
-					child.headScrollTime = time;
+					child.headScrollTime = segHeadTime;
+					prevAnchor = child;
 					follow = [[kTime, kPos]];
 				}
 				continue;
@@ -249,6 +262,7 @@
 				headTime: time,
 				type: isFlick ? 2 : 0,
 				pos,
+				group,
 				isSkill: typ === 6,
 				isUDFlick: typ === 8 ? 1 : 0,
 				flickDir: isFlick ? flickDir : 0
@@ -291,30 +305,47 @@
 			}
 		}
 
-		const track0 = Array.isArray(chart.SpeedEvents)
-			? chart.SpeedEvents
-				.filter((s) => s && Number.isFinite(+s.timeMs) && Number.isFinite(+s.speed))
-				.map((s) => ({ start: (+s.timeMs) / 1000, speed: +s.speed }))
-				.sort((a, b) => a.start - b.start)
-			: [];
+		// 支持官方 SpeedChanges ([{BeganAt, Speed, GroupId}]) 与编辑器 SpeedEvents ([{timeMs, speed}])
+		const tracks = { "0": [] };
+		for (const note of notes) {
+			const gKey = String(note.group || 0);
+			if (!tracks[gKey]) tracks[gKey] = [];
+		}
+		if (Array.isArray(chart.SpeedChanges) && chart.SpeedChanges.length) {
+			for (const sc of chart.SpeedChanges) {
+				if (!sc || !Number.isFinite(+sc.BeganAt) || !Number.isFinite(+sc.Speed)) continue;
+				const gKey = String(+sc.GroupId || 0);
+				if (!tracks[gKey]) tracks[gKey] = [];
+				tracks[gKey].push({ start: (+sc.BeganAt) / 1000, speed: (+sc.Speed) / 100 });
+			}
+		} else if (Array.isArray(chart.SpeedEvents) && chart.SpeedEvents.length) {
+			for (const s of chart.SpeedEvents) {
+				if (!s || !Number.isFinite(+s.timeMs) || !Number.isFinite(+s.speed)) continue;
+				tracks["0"].push({ start: (+s.timeMs) / 1000, speed: +s.speed });
+			}
+		}
+		for (const gKey of Object.keys(tracks)) {
+			tracks[gKey].sort((a, b) => a.start - b.start);
+		}
 
-		if (track0.length) {
-			const warpTime = (t) => {
-				let res = t;
-				for (let j = 0; j < track0.length; j++) {
-					const segStart = track0[j].start;
-					if (segStart >= t) break;
-					const segEnd = j + 1 < track0.length ? Math.min(t, track0[j + 1].start) : t;
-					res += (segEnd - segStart) * (track0[j].speed - 1);
-				}
-				return res;
-			};
-			for (const note of notes) {
-				note.scrollTime = warpTime(note.time);
-				note.headScrollTime = warpTime(note.headTime);
-				if (Array.isArray(note.followPath)) {
-					note.followPath = note.followPath.map(([ft, fp]) => [warpTime(ft), fp]);
-				}
+		const warpTime = (t, track) => {
+			if (!track || !track.length) return t;
+			let res = t;
+			for (let j = 0; j < track.length; j++) {
+				const segStart = track[j].start;
+				if (segStart >= t) break;
+				const segEnd = j + 1 < track.length ? Math.min(t, track[j + 1].start) : t;
+				res += (segEnd - segStart) * (track[j].speed - 1);
+			}
+			return res;
+		};
+		for (const note of notes) {
+			const tr = tracks[String(note.group || 0)];
+			if (!tr || !tr.length) continue;
+			note.scrollTime = warpTime(note.time, tr);
+			note.headScrollTime = warpTime(note.headTime, tr);
+			if (Array.isArray(note.followPath)) {
+				note.followPath = note.followPath.map(([ft, fp]) => [warpTime(ft, tr), fp]);
 			}
 		}
 
@@ -322,7 +353,7 @@
 
 		return {
 			notes,
-			tracks: { "0": track0 },
+			tracks,
 			numLanes: playLanes,
 			stopTime: Math.ceil(lastTime + 4),
 			ensembleStart,
